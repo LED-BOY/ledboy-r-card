@@ -111,7 +111,7 @@ void loop() {
 
   const bool pulse = alerting && (updated - alertStartedAt) / ALERT_HALF_PERIOD_MS % 2 == 0;
   setBuzzer(pulse);
-  if (alerting) setPixel(Color::Red);
+  if (alerting) setPixel(pulse ? Color::Red : Color::Off);
   else if (showingBattery) setPixel(batteryColor);
   else if (Reminders::syncing()) setPixel(Color::Blue);
   else setPixel(Color::Off);

@@ -1,6 +1,6 @@
 # LEDBOY r-Card
 
-LEDBOY r-Card is a display-free ESP32-S3 reminder card based on [GemaLight Reminders](https://github.com/LED-BOY/gemalight-reminders). It uses Bluetooth Low Energy to set the time and sync up to 16 reminders. Once synced, the card alerts on its own with a red NeoPixel and a pulsing buzzer. Reminder labels and history are available in the browser.
+LEDBOY r-Card is a display-free ESP32-S3 reminder card based on [GemaLight Reminders](https://github.com/LED-BOY/gemalight-reminders). It uses Bluetooth Low Energy to set the time and sync up to 16 reminders. Once synced, the card alerts on its own with a blinking red NeoPixel and a pulsing buzzer. Reminder labels and history are available in the browser.
 
 ## Hardware
 
@@ -26,7 +26,7 @@ The battery reading uses the GemaLight 6.2 ESP32-S3 multiboard circuit and calib
 3. Choose **Sync time and reminders** to set the card's clock to your device's local time and replace its pending reminders. Choose **Sync time only** to set the clock while keeping the card's schedule. In the Bluetooth picker, select **LEDBOY r-Card** and enter **000000** if prompted.
 4. The blue light turns off after a successful sync or a two-minute timeout. Use **Clear all reminders** to clear pending reminders from the card and this browser while keeping browser history.
 
-A due reminder turns the NeoPixel red and pulses the buzzer for up to 30 seconds. Press **BOOT** to dismiss it and open Bluetooth sync. Reminders that are due together sound one at a time. The idle card uses light sleep and wakes for BOOT or the next due reminder.
+A due reminder blinks the NeoPixel red in sync with the buzzer for up to 30 seconds. Press **BOOT** to dismiss it and open Bluetooth sync. Reminders that are due together sound one at a time. The idle card uses light sleep and wakes for BOOT or the next due reminder.
 
 Reminders are kept in flash. After a reset or power loss, use **Sync time only** to restore the clock. Any saved reminders that came due while the clock was unset can then alert. Sync again after a time zone or daylight saving change. The card uses Bluetooth for sync. The browser app can be hosted as a static site and uses local browser storage for drafts and history.
 
