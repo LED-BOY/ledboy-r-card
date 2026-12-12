@@ -3,12 +3,14 @@ export const MESSAGE_LENGTH = 32;
 export const SERVICE = '58eaee40-09b4-46c8-b23a-cd8af52c0220';
 export const TRANSFER = '58eaee40-09b4-46c8-b23a-cd8af52c0221';
 export const ABOUT = '58eaee40-09b4-46c8-b23a-cd8af52c0222';
+export const SETTINGS = '58eaee40-09b4-46c8-b23a-cd8af52c0223';
 
 const VERSION = 2;
 const RECORD_SIZE = 4 + MESSAGE_LENGTH;
 const CHUNK_SIZE = 17;
 const MAX_UTC_OFFSET_MINUTES = 14 * 60;
 const UTC_OFFSET_UNKNOWN = 32767;
+const NOTIFICATION_DURATIONS = [30, 60, 120];
 const encoder = new TextEncoder();
 
 export function currentWallTime(now = new Date()) {
@@ -106,6 +108,14 @@ export function decodeCardInfo(value) {
   };
 }
 
+export function decodeNotificationDuration(value) {
+  if (value.byteLength !== 2 || value.getUint8(0) !== 1 ||
+      !NOTIFICATION_DURATIONS.includes(value.getUint8(1))) {
+    throw new Error('The card returned an invalid notification duration.');
+  }
+  return value.getUint8(1);
+}
+
 function readReceipt(value) {
   if (value.byteLength !== 4 || value.getUint8(0) !== VERSION) {
     throw new Error('This device uses an incompatible reminder protocol.');
@@ -113,15 +123,13 @@ function readReceipt(value) {
   return { status: value.getUint8(1), saved: value.getUint8(2), skipped: value.getUint8(3) };
 }
 
-export async function upload(characteristic, reminders, includeUtcOffset = false) {
+async function sendPackets(characteristic, packets, expectedCount, storageError) {
   // The first protected read triggers the system passkey prompt if required.
   const initial = readReceipt(await characteristic.readValue());
   if (initial.status === 2 || initial.status === 3) {
     throw new Error('The previous sync is finishing. Wait for the blue light to turn off, then press BOOT.');
   }
-  const now = new Date();
-  const offset = includeUtcOffset ? -now.getTimezoneOffset() : null;
-  for (const packet of syncPackets(reminders, currentWallTime(now), offset)) {
+  for (const packet of packets()) {
     await characteristic.writeValueWithResponse(packet);
   }
 
@@ -129,14 +137,28 @@ export async function upload(characteristic, reminders, includeUtcOffset = false
     const receipt = readReceipt(await characteristic.readValue());
     switch (receipt.status) {
       case 3:
-        if (receipt.saved + receipt.skipped !== (reminders?.length ?? 0)) {
+        if (receipt.saved + receipt.skipped !== expectedCount) {
           throw new Error('The r-Card returned an unexpected reminder count. Press BOOT and try again.');
         }
         return receipt;
       case 4: throw new Error('The r-Card rejected the sync data. Check the time and reminders and try again.');
-      case 5: throw new Error('The r-Card could not save the reminders. Try again.');
+      case 5: throw new Error(storageError);
     }
     await new Promise(resolve => setTimeout(resolve, 150));
   }
   throw new Error('The r-Card did not confirm receipt. Press BOOT and try again.');
+}
+
+export function upload(characteristic, reminders, includeUtcOffset = false) {
+  return sendPackets(characteristic, () => {
+    const now = new Date();
+    const offset = includeUtcOffset ? -now.getTimezoneOffset() : null;
+    return syncPackets(reminders, currentWallTime(now), offset);
+  }, reminders?.length ?? 0, 'The r-Card could not save the reminders. Try again.');
+}
+
+export function saveNotificationDuration(characteristic, seconds) {
+  if (!NOTIFICATION_DURATIONS.includes(seconds)) throw new Error('Choose a notification duration.');
+  return sendPackets(characteristic, () => [Uint8Array.of(5, seconds)], 0,
+    'The card could not save the notification duration. Try again.');
 }

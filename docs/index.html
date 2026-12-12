@@ -4,99 +4,127 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#10231f">
-  <title>LEDBOY r-Card</title>
-  <link rel="stylesheet" href="style.css?v=3">
-  <script type="module" src="app.js?v=4"></script>
+  <title>R-Card</title>
+  <link rel="stylesheet" href="style.css?v=4">
+  <script type="module" src="app.js?v=5"></script>
 </head>
 <body>
   <header>
-    <h1>LEDBOY r-Card</h1>
-    <p>Schedule reminders that blink red and sound on your card, even when your phone is away.</p>
-    <p><a href="https://github.com/LED-BOY/ledboy-r-card#readme">Firmware and setup instructions</a></p>
+    <div class="section-heading">
+      <h1>R-Card</h1>
+      <button id="options-button" class="secondary" type="button" aria-haspopup="dialog" data-i18n>Options</button>
+    </div>
+    <p data-i18n>Schedule reminders that blink red and sound on your card, even when your phone is away.</p>
+    <p><a href="https://github.com/LED-BOY/ledboy-r-card#readme" data-i18n>Firmware and setup instructions</a></p>
   </header>
   <main>
     <section class="panel">
       <h2 id="editor-title">Add a reminder</h2>
       <form id="editor">
         <div class="date-time">
-          <label>Date <input id="date" type="date" min="2020-01-01" max="2099-12-31" required></label>
-          <label>Time <input id="time" type="time" required></label>
+          <label><span data-i18n>Date</span> <input id="date" type="date" min="2020-01-01" max="2099-12-31" required></label>
+          <label><span data-i18n>Time</span> <input id="time" type="time" required></label>
         </div>
-        <label for="message">Message</label>
+        <label for="message" data-i18n>Message</label>
         <input id="message" type="text" maxlength="32" pattern="[ -~]+" required
           aria-describedby="message-hint" placeholder="e.g. Water the plants">
-        <p id="message-hint" class="hint">Up to 32 characters using unaccented letters, numbers, or punctuation.</p>
+        <p id="message-hint" class="hint" data-i18n>Up to 32 characters using unaccented letters, numbers, or punctuation.</p>
         <div class="actions">
           <button id="save" type="submit">Add reminder</button>
-          <button id="cancel" class="secondary" type="button" hidden>Cancel edit</button>
+          <button id="cancel" class="secondary" type="button" data-i18n hidden>Cancel edit</button>
         </div>
       </form>
       <p id="editor-status" role="status" class="status"></p>
     </section>
     <section class="panel">
       <div class="section-heading">
-        <h2>Upcoming reminders</h2>
+        <h2 data-i18n>Upcoming reminders</h2>
         <div class="actions">
           <span id="count"></span>
           <button id="history-button" class="secondary" type="button" aria-haspopup="dialog">History (0)</button>
         </div>
       </div>
       <aside id="latest" class="latest" aria-labelledby="latest-title" hidden>
-        <h3 id="latest-title">Last notification</h3>
+        <h3 id="latest-title" data-i18n>Last notification</h3>
         <strong id="latest-message"></strong>
         <time id="latest-time"></time>
       </aside>
-      <p id="empty" class="hint">Add a reminder to build your schedule.</p>
+      <p id="empty" class="hint" data-i18n>Add a reminder to build your schedule.</p>
       <ol id="reminders"></ol>
-      <p class="hint">Past reminders move to History using this device's date and time. Only upcoming reminders are synced.</p>
+      <p class="hint" data-i18n>Past reminders move to History using this device's date and time. Only upcoming reminders are synced.</p>
       <div class="sync">
         <div class="section-heading">
-          <h3>Sync to your r-Card</h3>
-          <button id="about-button" class="secondary" type="button" aria-haspopup="dialog">About</button>
+          <h3 data-i18n>Sync to your R-Card</h3>
+          <button id="about-button" class="secondary" type="button" aria-haspopup="dialog" data-i18n>About</button>
         </div>
-        <p>Press <strong>BOOT</strong> on your card and choose it in the Bluetooth picker. If asked to pair, enter <strong>000000</strong>.</p>
-        <p class="hint">Syncing reminders replaces the card’s schedule and sets its clock to this device’s local time.</p>
+        <p data-i18n>Press BOOT on your card and choose it in the Bluetooth picker. If asked to pair, enter 000000.</p>
+        <p class="hint" data-i18n>Syncing reminders replaces the card’s schedule and sets its clock to this device’s local time.</p>
         <div class="actions">
-          <button id="sync" type="button">Sync time and reminders</button>
-          <button id="sync-time" class="secondary" type="button">Sync time only</button>
-          <button id="clear-all" class="secondary" type="button">Clear all reminders</button>
+          <button id="sync" type="button" data-i18n>Sync time and reminders</button>
+          <button id="sync-time" class="secondary" type="button" data-i18n>Sync time only</button>
+          <button id="clear-all" class="danger" type="button" data-i18n>Clear all reminders</button>
         </div>
         <p id="sync-status" role="status" class="status"></p>
       </div>
     </section>
   </main>
+  <dialog id="options-dialog" aria-labelledby="options-title">
+    <div class="section-heading">
+      <h2 id="options-title" data-i18n>Options</h2>
+      <form method="dialog"><button class="secondary" autofocus data-i18n>Close</button></form>
+    </div>
+    <div class="option">
+      <label for="app-language" data-i18n>App language</label>
+      <select id="app-language">
+        <option value="en" lang="en">English</option>
+        <option value="es" lang="es">Español</option>
+      </select>
+    </div>
+    <div class="option">
+      <label for="notification-duration" data-i18n>Notification duration</label>
+      <select id="notification-duration">
+        <option value="" selected disabled data-i18n>Choose a duration</option>
+        <option value="30" data-i18n>30 seconds</option>
+        <option value="60" data-i18n>1 minute</option>
+        <option value="120" data-i18n>2 minutes</option>
+      </select>
+      <p class="hint" data-i18n>Press BOOT to read the current duration or save a new one to your card.</p>
+      <div class="actions">
+        <button id="read-duration" class="secondary" type="button" data-i18n>Read duration</button>
+        <button id="save-duration" type="button" disabled data-i18n>Save to R-Card</button>
+      </div>
+    </div>
+    <p class="status" id="options-status" role="status"></p>
+  </dialog>
   <dialog id="about-dialog" aria-labelledby="about-title">
     <div class="section-heading">
-      <h2 id="about-title">About LEDBOY r-Card</h2>
-      <form method="dialog"><button class="secondary" autofocus>Close</button></form>
+      <h2 id="about-title" data-i18n>About R-Card</h2>
+      <form method="dialog"><button class="secondary" autofocus data-i18n>Close</button></form>
     </div>
-    <p class="hint">Press BOOT on the card, then choose Read from r-Card.</p>
+    <p class="hint" data-i18n>Press BOOT on the card, then choose Read from R-Card.</p>
     <dl class="card-details" id="card-details" hidden>
-      <dt>Firmware version</dt><dd id="card-firmware"></dd>
-      <dt>Device date and time</dt><dd id="card-wall-time"></dd>
-      <dt>UTC date and time</dt><dd id="card-utc-time"></dd>
-      <dt>Last clock sync</dt><dd id="card-last-sync"></dd>
-      <dt>Battery</dt><dd id="card-battery"></dd>
+      <dt data-i18n>Firmware version</dt><dd id="card-firmware"></dd>
+      <dt data-i18n>Card date and time</dt><dd id="card-wall-time"></dd>
+      <dt data-i18n>Battery</dt><dd id="card-battery"></dd>
     </dl>
-    <p class="hint" id="card-read-at" hidden></p>
-    <button id="read-card" type="button">Read from r-Card</button>
+    <button id="read-card" type="button" data-i18n>Read from R-Card</button>
     <p class="status" id="about-status" role="status"></p>
   </dialog>
   <dialog id="clear-dialog" aria-labelledby="clear-title" aria-describedby="clear-message">
-    <h2 id="clear-title">Clear all reminders?</h2>
-    <p id="clear-message">This removes upcoming reminders from the card and this browser. Notification history is kept.</p>
+    <h2 id="clear-title" data-i18n>Clear all reminders?</h2>
+    <p id="clear-message" data-i18n>This removes upcoming reminders from the card and this browser. Notification history is kept.</p>
     <form method="dialog" class="actions">
-      <button class="secondary" autofocus>Cancel</button>
-      <button id="confirm-clear" type="button">Clear all reminders</button>
+      <button class="secondary" autofocus data-i18n>Cancel</button>
+      <button id="confirm-clear" class="danger" type="button" data-i18n>Clear all reminders</button>
     </form>
   </dialog>
   <dialog id="history-dialog" aria-labelledby="history-title" aria-describedby="history-hint">
     <div class="section-heading">
-      <h2 id="history-title">Notification history</h2>
-      <form method="dialog"><button class="secondary" autofocus>Close</button></form>
+      <h2 id="history-title" data-i18n>Notification history</h2>
+      <form method="dialog"><button class="secondary" autofocus data-i18n>Close</button></form>
     </div>
-    <p id="history-hint" class="hint">Your last 10 past notifications, newest first. History is saved in this browser and is never synced.</p>
-    <p id="history-empty" class="hint">No past notifications yet.</p>
+    <p id="history-hint" class="hint" data-i18n>Your last 10 past notifications, newest first. History is saved in this browser and is never synced.</p>
+    <p id="history-empty" class="hint" data-i18n>No past notifications yet.</p>
     <ol id="history-list"></ol>
   </dialog>
 </body>

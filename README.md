@@ -26,13 +26,18 @@ The battery reading uses the GemaLight 6.2 ESP32-S3 multiboard circuit and calib
 3. Choose **Sync time and reminders** to set the card's clock to your device's local time and replace its pending reminders. Choose **Sync time only** to set the clock while keeping the card's schedule. In the Bluetooth picker, select **LEDBOY r-Card** and enter **000000** if prompted.
 4. The blue light turns off after a successful sync or a two-minute timeout. Use **Clear all reminders** to clear pending reminders from the card and this browser while keeping browser history.
 
-A due reminder blinks the NeoPixel red in sync with the buzzer for up to 30 seconds. Press **BOOT** to dismiss it and open Bluetooth sync. Reminders that are due together sound one at a time. The idle card uses light sleep and wakes for BOOT or the next due reminder.
+A due reminder blinks the NeoPixel red in sync with the buzzer for 30 seconds by default. Press **BOOT** to dismiss it and open Bluetooth sync. Reminders that are due together sound one at a time. The idle card uses light sleep and wakes for BOOT or the next due reminder.
 
 Reminders are kept in flash. After a reset or power loss, use **Sync time only** to restore the clock. Any saved reminders that came due while the clock was unset can then alert. Sync again after a time zone or daylight saving change. The card uses Bluetooth for sync. The browser app can be hosted as a static site and uses local browser storage for drafts and history.
 
 ## About the card
 
-With firmware **1.1.0** or later, press **BOOT**, then choose **About → Read from r-Card** in the web app. It shows the firmware version, the card's local date and time, its UTC date and time, the last clock sync, and the battery percentage measured when you pressed BOOT. When the card detects USB power it displays **USB power**. Sync once from the current web app to supply the UTC offset.
+With firmware **1.1.0** or later, press **BOOT**, then choose **About → Read from R-Card** in the web app. It shows the firmware version, the card's date and time, and the battery percentage measured when you pressed BOOT. When the card detects USB power it displays **USB power**.
+
+## Options
+
+- **App language** switches between English and Español and is saved in this browser.
+- **Notification duration** sets how long the card blinks and sounds. With firmware **1.2.0** or later, press **BOOT**, select **30 seconds**, **1 minute**, or **2 minutes**, then choose **Save to R-Card**. The setting survives resets. Use **Read duration** to check the current setting.
 
 ## Checks
 

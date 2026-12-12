@@ -1,5 +1,9 @@
-import { ABOUT, CAPACITY, SERVICE, TRANSFER, currentWallTime, decodeCardInfo, upload, validateReminder, wallTime } from './protocol.js?v=4';
+import {
+  ABOUT, CAPACITY, SERVICE, SETTINGS, TRANSFER, currentWallTime, decodeCardInfo,
+  decodeNotificationDuration, saveNotificationDuration, upload, validateReminder, wallTime
+} from './protocol.js?v=5';
 import { STORAGE_KEY, GEMALIGHT_KEY, LEGACY_KEY, archiveDue, decodeState } from './reminder-state.js';
+import { normalizeLanguage, translate } from './i18n.js?v=1';
 
 const editor = document.querySelector('#editor');
 const title = document.querySelector('#editor-title');
@@ -30,28 +34,59 @@ const aboutDialog = document.querySelector('#about-dialog');
 const aboutStatus = document.querySelector('#about-status');
 const readCard = document.querySelector('#read-card');
 const cardDetails = document.querySelector('#card-details');
-const cardReadAt = document.querySelector('#card-read-at');
 const cardFirmware = document.querySelector('#card-firmware');
 const cardWallTime = document.querySelector('#card-wall-time');
-const cardUtcTime = document.querySelector('#card-utc-time');
-const cardLastSync = document.querySelector('#card-last-sync');
 const cardBattery = document.querySelector('#card-battery');
-const formatDate = new Intl.DateTimeFormat(undefined, {
-  dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC'
-});
-const formatDeviceTime = new Intl.DateTimeFormat(undefined, {
-  dateStyle: 'medium', timeStyle: 'medium', timeZone: 'UTC'
-});
+const optionsButton = document.querySelector('#options-button');
+const optionsDialog = document.querySelector('#options-dialog');
+const optionsStatus = document.querySelector('#options-status');
+const appLanguage = document.querySelector('#app-language');
+const notificationDuration = document.querySelector('#notification-duration');
+const readDuration = document.querySelector('#read-duration');
+const saveDuration = document.querySelector('#save-duration');
+const LANGUAGE_KEY = 'ledboy-r-card-language';
+const BLUETOOTH_REQUIRED = 'Bluetooth sync requires Chrome on Android or Chrome or Edge on a compatible computer.';
+const staticLabels = Array.from(document.querySelectorAll('[data-i18n]'),
+  element => [element, element.textContent.trim()]);
+const announcements = new Map();
 
 let reminders = [];
 let history = [];
 let editing = null;
 let syncing = false;
+let cardInfo = null;
+let language = 'en';
+let formatDate;
+let formatDeviceTime;
 const bluetoothAvailable = Boolean(window.isSecureContext && navigator.bluetooth);
 
-function announce(element, message, error = false) {
-  element.textContent = message;
+function t(message, values) {
+  return translate(language, message, values);
+}
+
+function announce(element, message, error = false, values) {
+  announcements.set(element, { message, error, values });
+  element.textContent = [].concat(message).map(part => t(part, values)).join(' ');
   element.dataset.error = error;
+}
+
+function applyLanguage(value) {
+  language = normalizeLanguage(value);
+  document.documentElement.lang = language;
+  appLanguage.value = language;
+  for (const [element, message] of staticLabels) element.textContent = t(message);
+  messageInput.placeholder = t('e.g. Water the plants');
+  formatDate = new Intl.DateTimeFormat(language, {
+    dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC'
+  });
+  formatDeviceTime = new Intl.DateTimeFormat(language, {
+    dateStyle: 'medium', timeStyle: 'medium', timeZone: 'UTC'
+  });
+  for (const [element, { message, error, values }] of announcements) {
+    announce(element, message, error, values);
+  }
+  renderAbout();
+  render();
 }
 
 function load() {
@@ -109,8 +144,8 @@ function button(label, entry, handler) {
   const control = document.createElement('button');
   control.type = 'button';
   control.className = 'secondary';
-  control.textContent = label;
-  control.setAttribute('aria-label', `${label} ${entry.message}`);
+  control.textContent = t(label);
+  control.setAttribute('aria-label', `${t(label)} ${entry.message}`);
   control.disabled = syncing;
   control.addEventListener('click', () => handler(entry));
   return control;
@@ -140,8 +175,8 @@ function render() {
     item.append(details, actions);
     list.append(item);
   }
-  title.textContent = editing ? 'Edit reminder' : 'Add a reminder';
-  save.textContent = editing ? 'Save changes' : 'Add reminder';
+  title.textContent = t(editing ? 'Edit reminder' : 'Add a reminder');
+  save.textContent = t(editing ? 'Save changes' : 'Add reminder');
   save.disabled = syncing || (!editing && reminders.length >= CAPACITY);
   cancel.hidden = !editing;
   count.textContent = `${reminders.length} / ${CAPACITY}`;
@@ -151,7 +186,7 @@ function render() {
     latestMessage.textContent = history[0].message;
     setTime(latestTime, history[0]);
   }
-  historyButton.textContent = `History (${history.length})`;
+  historyButton.textContent = t('History ({count})', { count: history.length });
   historyEmpty.hidden = history.length > 0;
   historyList.replaceChildren();
   for (const entry of history) {
@@ -170,6 +205,9 @@ function render() {
   syncTime.disabled = unavailable;
   clearAll.disabled = unavailable;
   readCard.disabled = unavailable;
+  readDuration.disabled = unavailable;
+  saveDuration.disabled = unavailable || !notificationDuration.value;
+  notificationDuration.disabled = syncing;
 }
 
 function setTime(element, entry) {
@@ -201,45 +239,41 @@ editor.addEventListener('submit', event => {
 
 cancel.addEventListener('click', resetEditor);
 
-async function getAboutCharacteristic(service) {
+async function optionalCharacteristic(service, uuid) {
   try {
-    return await service.getCharacteristic(ABOUT);
+    return await service.getCharacteristic(uuid);
   } catch (error) {
     if (error.name === 'NotFoundError') return null;
     throw error;
   }
 }
 
-function formatUtcOffset(minutes) {
-  const sign = minutes < 0 ? '−' : '+';
-  const hours = String(Math.floor(Math.abs(minutes) / 60)).padStart(2, '0');
-  const remainder = String(Math.abs(minutes) % 60).padStart(2, '0');
-  return `UTC${sign}${hours}:${remainder}`;
+async function readAbout(characteristic) {
+  cardInfo = decodeCardInfo(await characteristic.readValue());
+  renderAbout();
 }
 
-async function readAbout(characteristic) {
-  const info = decodeCardInfo(await characteristic.readValue());
-  const localOffset = info.utcOffsetMinutes === null ? '' : ` (${formatUtcOffset(info.utcOffsetMinutes)})`;
-  cardFirmware.textContent = info.version;
-  cardWallTime.textContent = info.wallTime === null ? 'Sync the card’s clock'
-    : formatDeviceTime.format(info.wallTime * 1000) + localOffset;
-  cardUtcTime.textContent = info.utcTime === null ? 'Sync the card’s clock'
-    : `${formatDeviceTime.format(info.utcTime * 1000)} UTC`;
-  cardLastSync.textContent = info.lastSyncWallTime === null ? 'Unavailable'
-    : formatDeviceTime.format(info.lastSyncWallTime * 1000) + localOffset;
-  cardBattery.textContent = info.usbPower ? 'USB power'
-    : info.batteryPercent === null ? 'Unavailable' : `${info.batteryPercent}%`;
-  cardReadAt.textContent = `Last read ${new Date().toLocaleString()}`;
-  cardDetails.hidden = cardReadAt.hidden = false;
+function renderAbout() {
+  if (!cardInfo) return;
+  cardFirmware.textContent = cardInfo.version;
+  cardWallTime.textContent = cardInfo.wallTime === null ? t('Sync the card’s clock')
+    : formatDeviceTime.format(cardInfo.wallTime * 1000);
+  cardBattery.textContent = cardInfo.usbPower ? t('USB power')
+    : cardInfo.batteryPercent === null ? t('Unavailable') : `${cardInfo.batteryPercent}%`;
+  cardDetails.hidden = false;
 }
 
 async function syncCard(mode) {
   if (syncing) return;
   refreshPast();
   const readingAbout = mode === 'about';
-  const status = readingAbout ? aboutStatus : syncStatus;
+  const changingDuration = mode === 'save-duration';
+  const readingDuration = mode === 'read-duration';
+  const durationAction = changingDuration || readingDuration;
+  const status = readingAbout ? aboutStatus : durationAction ? optionsStatus : syncStatus;
+  const duration = Number(notificationDuration.value);
   // History and the highlighted last notification are never transferred.
-  const entries = readingAbout || mode === 'time' ? null : mode === 'clear' ? [] : [...reminders];
+  const entries = mode === 'reminders' ? [...reminders] : mode === 'clear' ? [] : null;
   if (mode === 'reminders' && entries.length === 0) {
     announce(syncStatus, 'No upcoming reminders to sync.');
     return;
@@ -253,7 +287,20 @@ async function syncCard(mode) {
     announce(status, 'Connecting. If prompted, enter the pairing PIN 000000.');
     const server = await device.gatt.connect();
     const service = await server.getPrimaryService(SERVICE);
-    const about = await getAboutCharacteristic(service);
+    if (durationAction) {
+      const settings = await optionalCharacteristic(service, SETTINGS);
+      if (!settings) throw new Error('Update to firmware 1.2.0 or newer to set the notification duration.');
+      if (readingDuration) {
+        notificationDuration.value = String(decodeNotificationDuration(await settings.readValue()));
+        announce(status, 'Current duration loaded from the card.');
+      } else {
+        const characteristic = await service.getCharacteristic(TRANSFER);
+        await saveNotificationDuration(characteristic, duration);
+        announce(status, 'Notification duration saved to the card.');
+      }
+      return;
+    }
+    const about = await optionalCharacteristic(service, ABOUT);
     if (readingAbout) {
       if (!about) throw new Error('Update the r-Card firmware to version 1.1.0 or newer to read device details.');
       await readAbout(about);
@@ -270,8 +317,9 @@ async function syncCard(mode) {
       resetEditor();
       announce(syncStatus, 'Time synced. Upcoming reminders cleared.');
     } else {
-      const summary = saved === 1 ? 'Time and 1 reminder synced.' : `Time and ${saved} reminders synced.`;
-      announce(syncStatus, skipped ? `${summary} Skipped ${skipped} past entries.` : summary);
+      const summary = [saved === 1 ? 'Time and 1 reminder synced.' : 'Time and {count} reminders synced.'];
+      if (skipped) summary.push(skipped === 1 ? 'Skipped 1 past reminder.' : 'Skipped {skipped} past reminders.');
+      announce(syncStatus, summary, false, { count: saved, skipped });
     }
     if (about) {
       // An optional About snapshot must not change the result of a confirmed sync.
@@ -295,10 +343,28 @@ async function syncCard(mode) {
 sync.addEventListener('click', () => syncCard('reminders'));
 syncTime.addEventListener('click', () => syncCard('time'));
 aboutButton.addEventListener('click', () => {
-  announce(aboutStatus, bluetoothAvailable ? '' : 'Reading card details requires a Web Bluetooth browser.');
+  announce(aboutStatus, bluetoothAvailable ? '' : BLUETOOTH_REQUIRED, !bluetoothAvailable);
   aboutDialog.showModal();
 });
 readCard.addEventListener('click', () => syncCard('about'));
+optionsButton.addEventListener('click', () => {
+  if (!bluetoothAvailable) announce(optionsStatus, BLUETOOTH_REQUIRED, true);
+  optionsDialog.showModal();
+});
+appLanguage.addEventListener('change', () => {
+  applyLanguage(appLanguage.value);
+  try {
+    localStorage.setItem(LANGUAGE_KEY, language);
+  } catch {
+    // The language remains active in this tab if storage is unavailable.
+  }
+});
+notificationDuration.addEventListener('change', () => {
+  announce(optionsStatus, '');
+  render();
+});
+readDuration.addEventListener('click', () => syncCard('read-duration'));
+saveDuration.addEventListener('click', () => syncCard('save-duration'));
 clearAll.addEventListener('click', () => clearDialog.showModal());
 confirmClear.addEventListener('click', () => {
   clearDialog.close();
@@ -316,9 +382,15 @@ document.addEventListener('visibilitychange', () => {
   if (!document.hidden) refreshPast();
 });
 
+try {
+  language = normalizeLanguage(localStorage.getItem(LANGUAGE_KEY));
+} catch {
+  // Use English if browser storage is unavailable.
+}
+applyLanguage(language);
 const initial = load();
 if (initial) store(initial.reminders, initial.history);
 resetEditor();
 if (!bluetoothAvailable) {
-  announce(syncStatus, 'Bluetooth sync requires Chrome on Android or Chrome or Edge on a compatible computer.', true);
+  announce(syncStatus, BLUETOOTH_REQUIRED, true);
 }

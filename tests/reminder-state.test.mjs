@@ -1,7 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { archiveDue, decodeState } from '../docs/reminder-state.js';
-import { currentWallTime, decodeCardInfo, syncPackets, upload, wallTime } from '../docs/protocol.js';
+import {
+  currentWallTime, decodeCardInfo, decodeNotificationDuration, saveNotificationDuration,
+  syncPackets, upload, wallTime
+} from '../docs/protocol.js';
+import { normalizeLanguage, translate } from '../docs/i18n.js';
 
 const entry = (id, date = '2020-01-01', time = '12:00') => ({ id, date, time, message: `Message ${id}` });
 const now = wallTime('2026-12-11', '12:00');
@@ -114,6 +118,35 @@ test('About distinguishes a flat battery, USB power and an unavailable reading',
   value.setUint8(4, 101);
   assert.throws(() => decodeCardInfo(value), /invalid device information/);
   assert.throws(() => decodeCardInfo(new DataView(new ArrayBuffer(14))), /incompatible About format/);
+});
+
+test('all three notification durations can be read and saved with a receipt', async () => {
+  for (const seconds of [30, 60, 120]) {
+    const setting = new DataView(Uint8Array.of(1, seconds).buffer);
+    assert.equal(decodeNotificationDuration(setting), seconds);
+    let written = false;
+    const characteristic = {
+      async readValue() {
+        return new DataView(Uint8Array.of(2, written ? 3 : 0, 0, 0).buffer);
+      },
+      async writeValueWithResponse(packet) {
+        assert.deepEqual([...packet], [5, seconds]);
+        written = true;
+      }
+    };
+    assert.equal((await saveNotificationDuration(characteristic, seconds)).status, 3);
+  }
+  assert.throws(() => saveNotificationDuration(null, 90), /Choose a notification duration/);
+  assert.throws(() => decodeNotificationDuration(new DataView(Uint8Array.of(1, 90).buffer)),
+    /invalid notification duration/);
+});
+
+test('language defaults to English and Spanish labels translate with interpolated counts', () => {
+  assert.equal(normalizeLanguage(null), 'en');
+  assert.equal(normalizeLanguage('es'), 'es');
+  assert.equal(translate('en', 'Close'), 'Close');
+  assert.equal(translate('es', 'Close'), 'Cerrar');
+  assert.equal(translate('es', 'History ({count})', { count: 4 }), 'Historial (4)');
 });
 
 test('a full 16-reminder upload follows the protected read and stays within BLE packet limits', async () => {

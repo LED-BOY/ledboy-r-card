@@ -20,8 +20,8 @@ main { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap:
 h2 { font-size: 1.3rem; margin-bottom: 1rem; }
 h3 { font-size: 1.05rem; margin-bottom: .45rem; }
 label { display: block; font-weight: 650; }
-input, button { font: inherit; }
-input {
+input, select, button { font: inherit; }
+input, select {
   display: block; width: 100%; min-width: 0; min-height: 2.8rem; margin-top: .3rem;
   padding: .5rem .55rem; color: inherit; background: #10231f; border: 1px solid var(--border); border-radius: .55rem;
 }
@@ -33,7 +33,9 @@ button {
 }
 button:disabled { opacity: .55; cursor: default; }
 .secondary { border-color: var(--border); background: transparent; color: inherit; }
-button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.danger { background: #962d3b; border-color: #d65c6b; color: #fff; }
+.danger:enabled:hover { background: #ae3948; }
+button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .actions, .section-heading { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
 .section-heading { justify-content: space-between; margin-bottom: 1rem; }
 .section-heading h2, .section-heading h3 { margin: 0; }
@@ -62,7 +64,8 @@ header a { color: var(--accent); }
 .latest time { display: block; color: var(--muted); font-size: .875rem; }
 #history-dialog { width: 34rem; max-width: calc(100% - 2rem); max-height: 85vh; overflow-y: auto; }
 #history-dialog form { margin: 0; }
-#about-dialog { width: 30rem; max-width: calc(100% - 2rem); }
+#about-dialog, #options-dialog { width: 30rem; max-width: calc(100% - 2rem); }
+.option + .option { margin-top: 1rem; }
 .card-details { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: .5rem .8rem; }
 .card-details dt { color: var(--muted); }
 .card-details dd { margin: 0; overflow-wrap: anywhere; }

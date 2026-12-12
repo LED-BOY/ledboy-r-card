@@ -10,6 +10,7 @@ constexpr uint8_t BATTERY_UNAVAILABLE = 255;
 
 void load();
 bool takeDue();
+uint8_t notificationSeconds();
 uint64_t timeUntilNextUs();
 bool startSync();
 bool syncing();

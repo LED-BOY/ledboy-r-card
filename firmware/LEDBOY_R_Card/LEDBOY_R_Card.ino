@@ -7,7 +7,6 @@ namespace {
 enum class Color : uint8_t { Off, Red, Amber, Green, Blue, Purple };
 constexpr uint32_t DEBOUNCE_MS = 35;
 constexpr uint32_t BATTERY_DISPLAY_MS = 2200;
-constexpr uint32_t ALERT_DURATION_MS = 30000;
 constexpr uint32_t ALERT_HALF_PERIOD_MS = 300;
 
 bool rawButtonDown = false;
@@ -18,6 +17,7 @@ uint32_t batteryShownAt = 0;
 Color batteryColor = Color::Off;
 bool alerting = false;
 uint32_t alertStartedAt = 0;
+uint32_t alertDurationMs = 0;
 bool buzzerOn = false;
 Color currentColor = Color::Off;
 
@@ -110,10 +110,11 @@ void loop() {
   if (showingBattery && updated - batteryShownAt >= BATTERY_DISPLAY_MS) {
     showingBattery = false;
   }
-  if (alerting && updated - alertStartedAt >= ALERT_DURATION_MS) alerting = false;
+  if (alerting && updated - alertStartedAt >= alertDurationMs) alerting = false;
   if (!alerting && !showingBattery && Reminders::takeDue()) {
     alerting = true;
     alertStartedAt = updated;
+    alertDurationMs = uint32_t(Reminders::notificationSeconds()) * 1000;
   }
 
   const bool pulse = alerting && (updated - alertStartedAt) / ALERT_HALF_PERIOD_MS % 2 == 0;
