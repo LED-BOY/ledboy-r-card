@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { archiveDue, decodeState } from '../docs/reminder-state.js';
-import { currentWallTime, syncPackets, upload, wallTime } from '../docs/protocol.js';
+import { currentWallTime, decodeCardInfo, syncPackets, upload, wallTime } from '../docs/protocol.js';
 
 const entry = (id, date = '2020-01-01', time = '12:00') => ({ id, date, time, message: `Message ${id}` });
 const now = wallTime('2026-12-11', '12:00');
@@ -64,6 +64,56 @@ test('time-only sync differs from clearing the card', () => {
   assert.deepEqual([...clear.slice(0, 3)], [1, 2, 0]);
   assert.deepEqual([...commit], [3]);
   assert.throws(() => [...syncPackets(null, 0)], /2020 and 2099/);
+});
+
+test('UTC offsets extend both clock packets while preserving the legacy packet format', () => {
+  const [time] = [...syncPackets(null, now, -180)];
+  assert.equal(time.length, 7);
+  assert.equal(new DataView(time.buffer).getInt16(5, true), -180);
+  const [begin] = [...syncPackets([], now, 345)];
+  assert.equal(begin.length, 9);
+  assert.equal(new DataView(begin.buffer).getInt16(7, true), 345);
+  assert.throws(() => [...syncPackets([], now, 841)], /invalid UTC offset/);
+  assert.equal([...syncPackets(null, now)][0].length, 5);
+  assert.equal([...syncPackets([], now)][0].length, 7);
+});
+
+test('About reads the firmware, battery, device clock, last sync and UTC across midnight', () => {
+  const value = new DataView(Uint8Array.of(1, 1, 1, 0, 67, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0).buffer);
+  const local = wallTime('2026-12-11', '23:30');
+  value.setUint32(5, local, true);
+  value.setUint32(9, local - 1800, true);
+  value.setInt16(13, -180, true);
+  assert.deepEqual(decodeCardInfo(value), {
+    version: '1.1.0',
+    batteryPercent: 67,
+    usbPower: false,
+    wallTime: local,
+    utcTime: wallTime('2026-12-12', '02:30'),
+    utcOffsetMinutes: -180,
+    lastSyncWallTime: local - 1800
+  });
+  value.setInt16(13, 345, true);
+  assert.equal(decodeCardInfo(value).utcTime, wallTime('2026-12-11', '17:45'));
+});
+
+test('About distinguishes a flat battery, USB power and an unavailable reading', () => {
+  const value = new DataView(new ArrayBuffer(15));
+  value.setUint8(0, 1);
+  value.setInt16(13, 32767, true);
+  assert.equal(decodeCardInfo(value).batteryPercent, 0);
+  assert.equal(decodeCardInfo(value).wallTime, null);
+  assert.equal(decodeCardInfo(value).utcTime, null);
+  assert.equal(decodeCardInfo(value).lastSyncWallTime, null);
+  value.setUint8(4, 254);
+  assert.equal(decodeCardInfo(value).usbPower, true);
+  assert.equal(decodeCardInfo(value).batteryPercent, null);
+  value.setUint8(4, 255);
+  assert.equal(decodeCardInfo(value).usbPower, false);
+  assert.equal(decodeCardInfo(value).batteryPercent, null);
+  value.setUint8(4, 101);
+  assert.throws(() => decodeCardInfo(value), /invalid device information/);
+  assert.throws(() => decodeCardInfo(new DataView(new ArrayBuffer(14))), /incompatible About format/);
 });
 
 test('a full 16-reminder upload follows the protected read and stays within BLE packet limits', async () => {

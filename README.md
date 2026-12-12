@@ -30,6 +30,10 @@ A due reminder blinks the NeoPixel red in sync with the buzzer for up to 30 seco
 
 Reminders are kept in flash. After a reset or power loss, use **Sync time only** to restore the clock. Any saved reminders that came due while the clock was unset can then alert. Sync again after a time zone or daylight saving change. The card uses Bluetooth for sync. The browser app can be hosted as a static site and uses local browser storage for drafts and history.
 
+## About the card
+
+With firmware **1.1.0** or later, press **BOOT**, then choose **About → Read from r-Card** in the web app. It shows the firmware version, the card's local date and time, its UTC date and time, the last clock sync, and the battery percentage measured when you pressed BOOT. When the card detects USB power it displays **USB power**. Sync once from the current web app to supply the UTC offset.
+
 ## Checks
 
 Run `npm test` with Node.js 20 or later to check reminder history and Bluetooth packet encoding.

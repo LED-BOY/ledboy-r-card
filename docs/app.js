@@ -1,4 +1,4 @@
-import { CAPACITY, SERVICE, TRANSFER, currentWallTime, upload, validateReminder, wallTime } from './protocol.js';
+import { ABOUT, CAPACITY, SERVICE, TRANSFER, currentWallTime, decodeCardInfo, upload, validateReminder, wallTime } from './protocol.js?v=4';
 import { STORAGE_KEY, GEMALIGHT_KEY, LEGACY_KEY, archiveDue, decodeState } from './reminder-state.js';
 
 const editor = document.querySelector('#editor');
@@ -25,8 +25,22 @@ const historyButton = document.querySelector('#history-button');
 const historyDialog = document.querySelector('#history-dialog');
 const historyList = document.querySelector('#history-list');
 const historyEmpty = document.querySelector('#history-empty');
+const aboutButton = document.querySelector('#about-button');
+const aboutDialog = document.querySelector('#about-dialog');
+const aboutStatus = document.querySelector('#about-status');
+const readCard = document.querySelector('#read-card');
+const cardDetails = document.querySelector('#card-details');
+const cardReadAt = document.querySelector('#card-read-at');
+const cardFirmware = document.querySelector('#card-firmware');
+const cardWallTime = document.querySelector('#card-wall-time');
+const cardUtcTime = document.querySelector('#card-utc-time');
+const cardLastSync = document.querySelector('#card-last-sync');
+const cardBattery = document.querySelector('#card-battery');
 const formatDate = new Intl.DateTimeFormat(undefined, {
   dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC'
+});
+const formatDeviceTime = new Intl.DateTimeFormat(undefined, {
+  dateStyle: 'medium', timeStyle: 'medium', timeZone: 'UTC'
 });
 
 let reminders = [];
@@ -155,6 +169,7 @@ function render() {
   sync.disabled = unavailable || Boolean(editing) || reminders.length === 0;
   syncTime.disabled = unavailable;
   clearAll.disabled = unavailable;
+  readCard.disabled = unavailable;
 }
 
 function setTime(element, entry) {
@@ -186,26 +201,67 @@ editor.addEventListener('submit', event => {
 
 cancel.addEventListener('click', resetEditor);
 
+async function getAboutCharacteristic(service) {
+  try {
+    return await service.getCharacteristic(ABOUT);
+  } catch (error) {
+    if (error.name === 'NotFoundError') return null;
+    throw error;
+  }
+}
+
+function formatUtcOffset(minutes) {
+  const sign = minutes < 0 ? '−' : '+';
+  const hours = String(Math.floor(Math.abs(minutes) / 60)).padStart(2, '0');
+  const remainder = String(Math.abs(minutes) % 60).padStart(2, '0');
+  return `UTC${sign}${hours}:${remainder}`;
+}
+
+async function readAbout(characteristic) {
+  const info = decodeCardInfo(await characteristic.readValue());
+  const localOffset = info.utcOffsetMinutes === null ? '' : ` (${formatUtcOffset(info.utcOffsetMinutes)})`;
+  cardFirmware.textContent = info.version;
+  cardWallTime.textContent = info.wallTime === null ? 'Sync the card’s clock'
+    : formatDeviceTime.format(info.wallTime * 1000) + localOffset;
+  cardUtcTime.textContent = info.utcTime === null ? 'Sync the card’s clock'
+    : `${formatDeviceTime.format(info.utcTime * 1000)} UTC`;
+  cardLastSync.textContent = info.lastSyncWallTime === null ? 'Unavailable'
+    : formatDeviceTime.format(info.lastSyncWallTime * 1000) + localOffset;
+  cardBattery.textContent = info.usbPower ? 'USB power'
+    : info.batteryPercent === null ? 'Unavailable' : `${info.batteryPercent}%`;
+  cardReadAt.textContent = `Last read ${new Date().toLocaleString()}`;
+  cardDetails.hidden = cardReadAt.hidden = false;
+}
+
 async function syncCard(mode) {
   if (syncing) return;
   refreshPast();
+  const readingAbout = mode === 'about';
+  const status = readingAbout ? aboutStatus : syncStatus;
   // History and the highlighted last notification are never transferred.
-  const entries = mode === 'time' ? null : mode === 'clear' ? [] : [...reminders];
+  const entries = readingAbout || mode === 'time' ? null : mode === 'clear' ? [] : [...reminders];
   if (mode === 'reminders' && entries.length === 0) {
     announce(syncStatus, 'No upcoming reminders to sync.');
     return;
   }
   syncing = true;
   render();
-  announce(syncStatus, 'Choose LEDBOY r-Card in the Bluetooth device list.');
+  announce(status, 'Choose LEDBOY r-Card in the Bluetooth device list.');
   let device;
   try {
     device = await navigator.bluetooth.requestDevice({ filters: [{ services: [SERVICE] }] });
-    announce(syncStatus, 'Connecting. If prompted, enter the pairing PIN 000000.');
+    announce(status, 'Connecting. If prompted, enter the pairing PIN 000000.');
     const server = await device.gatt.connect();
     const service = await server.getPrimaryService(SERVICE);
+    const about = await getAboutCharacteristic(service);
+    if (readingAbout) {
+      if (!about) throw new Error('Update the r-Card firmware to version 1.1.0 or newer to read device details.');
+      await readAbout(about);
+      announce(status, '');
+      return;
+    }
     const characteristic = await service.getCharacteristic(TRANSFER);
-    const { saved, skipped } = await upload(characteristic, entries);
+    const { saved, skipped } = await upload(characteristic, entries, about !== null);
     if (mode === 'time') {
       announce(syncStatus, 'Time synced.');
     } else if (mode === 'clear') {
@@ -217,13 +273,17 @@ async function syncCard(mode) {
       const summary = saved === 1 ? 'Time and 1 reminder synced.' : `Time and ${saved} reminders synced.`;
       announce(syncStatus, skipped ? `${summary} Skipped ${skipped} past entries.` : summary);
     }
+    if (about) {
+      // An optional About snapshot must not change the result of a confirmed sync.
+      await readAbout(about).catch(() => {});
+    }
   } catch (error) {
     const message = error.name === 'NotFoundError'
       ? 'No card selected. Press BOOT on the r-Card and try again.'
       : error.name === 'NetworkError' || error.name === 'NotAllowedError'
         ? 'Bluetooth connection interrupted. Check the pairing prompt, then press BOOT to try again.'
         : error.message;
-    announce(syncStatus, message, true);
+    announce(status, message, true);
   } finally {
     if (device?.gatt.connected) device.gatt.disconnect();
     syncing = false;
@@ -234,6 +294,11 @@ async function syncCard(mode) {
 
 sync.addEventListener('click', () => syncCard('reminders'));
 syncTime.addEventListener('click', () => syncCard('time'));
+aboutButton.addEventListener('click', () => {
+  announce(aboutStatus, bluetoothAvailable ? '' : 'Reading card details requires a Web Bluetooth browser.');
+  aboutDialog.showModal();
+});
+readCard.addEventListener('click', () => syncCard('about'));
 clearAll.addEventListener('click', () => clearDialog.showModal());
 confirmClear.addEventListener('click', () => {
   clearDialog.close();

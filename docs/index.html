@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#10231f">
   <title>LEDBOY r-Card</title>
-  <link rel="stylesheet" href="style.css?v=2">
-  <script type="module" src="app.js?v=3"></script>
+  <link rel="stylesheet" href="style.css?v=3">
+  <script type="module" src="app.js?v=4"></script>
 </head>
 <body>
   <header>
@@ -50,7 +50,10 @@
       <ol id="reminders"></ol>
       <p class="hint">Past reminders move to History using this device's date and time. Only upcoming reminders are synced.</p>
       <div class="sync">
-        <h3>Sync to your r-Card</h3>
+        <div class="section-heading">
+          <h3>Sync to your r-Card</h3>
+          <button id="about-button" class="secondary" type="button" aria-haspopup="dialog">About</button>
+        </div>
         <p>Press <strong>BOOT</strong> on your card and choose it in the Bluetooth picker. If asked to pair, enter <strong>000000</strong>.</p>
         <p class="hint">Syncing reminders replaces the card’s schedule and sets its clock to this device’s local time.</p>
         <div class="actions">
@@ -62,6 +65,23 @@
       </div>
     </section>
   </main>
+  <dialog id="about-dialog" aria-labelledby="about-title">
+    <div class="section-heading">
+      <h2 id="about-title">About LEDBOY r-Card</h2>
+      <form method="dialog"><button class="secondary" autofocus>Close</button></form>
+    </div>
+    <p class="hint">Press BOOT on the card, then choose Read from r-Card.</p>
+    <dl class="card-details" id="card-details" hidden>
+      <dt>Firmware version</dt><dd id="card-firmware"></dd>
+      <dt>Device date and time</dt><dd id="card-wall-time"></dd>
+      <dt>UTC date and time</dt><dd id="card-utc-time"></dd>
+      <dt>Last clock sync</dt><dd id="card-last-sync"></dd>
+      <dt>Battery</dt><dd id="card-battery"></dd>
+    </dl>
+    <p class="hint" id="card-read-at" hidden></p>
+    <button id="read-card" type="button">Read from r-Card</button>
+    <p class="status" id="about-status" role="status"></p>
+  </dialog>
   <dialog id="clear-dialog" aria-labelledby="clear-title" aria-describedby="clear-message">
     <h2 id="clear-title">Clear all reminders?</h2>
     <p id="clear-message">This removes upcoming reminders from the card and this browser. Notification history is kept.</p>

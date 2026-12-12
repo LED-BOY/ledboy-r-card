@@ -42,8 +42,8 @@ void setBuzzer(bool on) {
   else noTone(BUZZER_PIN);
 }
 
-Color readBatteryColor() {
-  if (!BATTERY_MONITOR_ENABLED) return Color::Purple;
+uint8_t readBatteryLevel() {
+  if (!BATTERY_MONITOR_ENABLED) return Reminders::BATTERY_UNAVAILABLE;
   constexpr uint32_t samples = 16;
   uint32_t sum = 0;
   for (uint32_t sample = 0; sample < samples; ++sample) {
@@ -51,9 +51,14 @@ Color readBatteryColor() {
     delay(1);
   }
   const uint32_t batteryMv = 2 * (sum / samples) + BATTERY_VOLTAGE_CORRECTION_MV;
-  if (batteryMv >= USB_THRESHOLD_MV || batteryMv < 2200) return Color::Purple;
-  const uint32_t percent = 100 * (constrain(batteryMv, BATTERY_EMPTY_MV, BATTERY_FULL_MV)
+  if (batteryMv >= USB_THRESHOLD_MV) return Reminders::BATTERY_USB_POWER;
+  if (batteryMv < 2200) return Reminders::BATTERY_UNAVAILABLE;
+  return 100 * (constrain(batteryMv, BATTERY_EMPTY_MV, BATTERY_FULL_MV)
     - BATTERY_EMPTY_MV) / (BATTERY_FULL_MV - BATTERY_EMPTY_MV);
+}
+
+Color colorForBatteryLevel(uint8_t percent) {
+  if (percent > 100) return Color::Purple;
   if (percent >= 70) return Color::Green;
   if (percent > 20) return Color::Amber;
   return Color::Red;
@@ -88,7 +93,9 @@ void loop() {
   if (pressed) {
     alerting = false;
     setBuzzer(false);
-    batteryColor = readBatteryColor();
+    const uint8_t batteryLevel = readBatteryLevel();
+    batteryColor = colorForBatteryLevel(batteryLevel);
+    Reminders::setBatteryLevel(batteryLevel);
     batteryShownAt = millis();
     showingBattery = true;
     setPixel(batteryColor);

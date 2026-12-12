@@ -2,10 +2,13 @@ export const CAPACITY = 16;
 export const MESSAGE_LENGTH = 32;
 export const SERVICE = '58eaee40-09b4-46c8-b23a-cd8af52c0220';
 export const TRANSFER = '58eaee40-09b4-46c8-b23a-cd8af52c0221';
+export const ABOUT = '58eaee40-09b4-46c8-b23a-cd8af52c0222';
 
 const VERSION = 2;
 const RECORD_SIZE = 4 + MESSAGE_LENGTH;
 const CHUNK_SIZE = 17;
+const MAX_UTC_OFFSET_MINUTES = 14 * 60;
+const UTC_OFFSET_UNKNOWN = 32767;
 const encoder = new TextEncoder();
 
 export function currentWallTime(now = new Date()) {
@@ -36,18 +39,27 @@ export function validateReminder(date, time, message) {
   return { date, time, message: trimmed };
 }
 
-function writeClock(packet, offset, now) {
+function clockPacket(header, now, utcOffsetMinutes) {
   if (!Number.isInteger(now) || now < 1577836800 || now > 4102444799) {
     throw new Error('Set this phone or computer’s date between 2020 and 2099.');
   }
-  new DataView(packet.buffer).setUint32(offset, now, true);
+  const includeOffset = utcOffsetMinutes !== null;
+  const packet = new Uint8Array(header.length + (includeOffset ? 6 : 4));
+  packet.set(header);
+  const value = new DataView(packet.buffer);
+  value.setUint32(header.length, now, true);
+  if (includeOffset) {
+    if (!Number.isInteger(utcOffsetMinutes) || Math.abs(utcOffsetMinutes) > MAX_UTC_OFFSET_MINUTES) {
+      throw new Error('This phone or computer returned an invalid UTC offset.');
+    }
+    value.setInt16(header.length + 4, utcOffsetMinutes, true);
+  }
+  return packet;
 }
 
-export function* syncPackets(reminders, now = currentWallTime()) {
+export function* syncPackets(reminders, now = currentWallTime(), utcOffsetMinutes = null) {
   if (reminders === null) {
-    const packet = Uint8Array.of(4, 0, 0, 0, 0);
-    writeClock(packet, 1, now);
-    yield packet;
+    yield clockPacket([4], now, utcOffsetMinutes);
     return;
   }
   if (reminders.length > CAPACITY) throw new Error(`The r-Card holds up to ${CAPACITY} reminders.`);
@@ -59,9 +71,7 @@ export function* syncPackets(reminders, now = currentWallTime()) {
     view.setUint32(offset, wallTime(date, time), true);
     bytes.set(encoder.encode(message), offset + 4);
   }
-  const begin = Uint8Array.of(1, VERSION, reminders.length, 0, 0, 0, 0);
-  writeClock(begin, 3, now);
-  yield begin;
+  yield clockPacket([1, VERSION, reminders.length], now, utcOffsetMinutes);
   for (let offset = 0; offset < bytes.length; offset += CHUNK_SIZE) {
     const chunk = bytes.subarray(offset, offset + CHUNK_SIZE);
     const packet = new Uint8Array(3 + chunk.length);
@@ -72,6 +82,30 @@ export function* syncPackets(reminders, now = currentWallTime()) {
   yield Uint8Array.of(3);
 }
 
+export function decodeCardInfo(value) {
+  if (value.byteLength !== 15 || value.getUint8(0) !== 1) {
+    throw new Error('This card uses an incompatible About format.');
+  }
+  const battery = value.getUint8(4);
+  const wallTime = value.getUint32(5, true) || null;
+  const lastSyncWallTime = value.getUint32(9, true) || null;
+  const offset = value.getInt16(13, true);
+  if ((battery > 100 && battery !== 254 && battery !== 255) ||
+      (offset !== UTC_OFFSET_UNKNOWN && Math.abs(offset) > MAX_UTC_OFFSET_MINUTES)) {
+    throw new Error('The r-Card returned invalid device information.');
+  }
+  const utcOffsetMinutes = offset === UTC_OFFSET_UNKNOWN ? null : offset;
+  return {
+    version: [1, 2, 3].map(index => value.getUint8(index)).join('.'),
+    batteryPercent: battery <= 100 ? battery : null,
+    usbPower: battery === 254,
+    wallTime,
+    utcTime: wallTime === null || utcOffsetMinutes === null ? null : wallTime - utcOffsetMinutes * 60,
+    utcOffsetMinutes,
+    lastSyncWallTime
+  };
+}
+
 function readReceipt(value) {
   if (value.byteLength !== 4 || value.getUint8(0) !== VERSION) {
     throw new Error('This device uses an incompatible reminder protocol.');
@@ -79,13 +113,15 @@ function readReceipt(value) {
   return { status: value.getUint8(1), saved: value.getUint8(2), skipped: value.getUint8(3) };
 }
 
-export async function upload(characteristic, reminders) {
+export async function upload(characteristic, reminders, includeUtcOffset = false) {
   // The first protected read triggers the system passkey prompt if required.
   const initial = readReceipt(await characteristic.readValue());
   if (initial.status === 2 || initial.status === 3) {
     throw new Error('The previous sync is finishing. Wait for the blue light to turn off, then press BOOT.');
   }
-  for (const packet of syncPackets(reminders)) {
+  const now = new Date();
+  const offset = includeUtcOffset ? -now.getTimezoneOffset() : null;
+  for (const packet of syncPackets(reminders, currentWallTime(now), offset)) {
     await characteristic.writeValueWithResponse(packet);
   }
 

@@ -36,7 +36,7 @@ button:disabled { opacity: .55; cursor: default; }
 button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .actions, .section-heading { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
 .section-heading { justify-content: space-between; margin-bottom: 1rem; }
-.section-heading h2 { margin: 0; }
+.section-heading h2, .section-heading h3 { margin: 0; }
 ol { list-style: none; padding: 0; margin: 0; }
 li { display: flex; gap: .65rem; justify-content: space-between; align-items: center; border-top: 1px solid var(--border); padding: .75rem 0; }
 li strong { display: block; overflow-wrap: anywhere; }
@@ -62,3 +62,7 @@ header a { color: var(--accent); }
 .latest time { display: block; color: var(--muted); font-size: .875rem; }
 #history-dialog { width: 34rem; max-width: calc(100% - 2rem); max-height: 85vh; overflow-y: auto; }
 #history-dialog form { margin: 0; }
+#about-dialog { width: 30rem; max-width: calc(100% - 2rem); }
+.card-details { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: .5rem .8rem; }
+.card-details dt { color: var(--muted); }
+.card-details dd { margin: 0; overflow-wrap: anywhere; }
