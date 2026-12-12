@@ -2,9 +2,11 @@
 #include "pins.h"
 #include <driver/gpio.h>
 #include <esp_sleep.h>
+#include <esp32-hal-cpu.h>
 
 namespace {
 enum class Color : uint8_t { Off, Red, Amber, Green, Blue, Purple };
+constexpr uint32_t CPU_FREQUENCY_MHZ = 80;
 constexpr uint32_t DEBOUNCE_MS = 35;
 constexpr uint32_t BATTERY_DISPLAY_MS = 2200;
 constexpr uint32_t ALERT_HALF_PERIOD_MS = 300;
@@ -77,6 +79,7 @@ bool bootPressed(uint32_t now) {
 }
 
 void setup() {
+  setCpuFrequencyMhz(CPU_FREQUENCY_MHZ);
   Serial.begin(115200);
   pinMode(BOOT_PIN, INPUT_PULLUP);
   rawButtonDown = buttonDown = digitalRead(BOOT_PIN) == LOW;

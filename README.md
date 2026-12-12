@@ -19,6 +19,8 @@ The battery reading uses the GemaLight 6.2 ESP32-S3 multiboard circuit and calib
 2. Open [LEDBOY_R_Card.ino](firmware/LEDBOY_R_Card/LEDBOY_R_Card.ino) with the other files from its sketch folder.
 3. Select **ESP32S3 Dev Module**, select your card's port, and upload. BLE, the NeoPixel driver, and flash storage are included with the ESP32 core.
 
+Firmware **1.2.1** sets the CPU to **80 MHz** when the sketch starts, regardless of the Arduino IDE CPU frequency setting.
+
 ## Sync and use
 
 1. Open the [r-Card web app](https://led-boy.github.io/ledboy-r-card/) in Chrome on Android or Chrome or Edge on a Bluetooth-capable computer. To run it on your computer from a checkout, start `python -m http.server 8000 --directory docs` and visit [localhost:8000](http://localhost:8000).
