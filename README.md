@@ -1,116 +1,35 @@
-# GemaLight ESP Clock 6.4.3 Compact
+# LEDBOY r-Card
 
-GemaLight targets the **ESP32-C3 SuperMini with a built-in 0.42-inch OLED
-and ceramic antenna**. The firmware uses a 72 × 40 visible OLED area, the BOOT
-button, an LED, and an external passive buzzer. Version 6.4 adds up to 16 dated
-reminders with messages of up to 32 printable ASCII characters. The sync icon
-on the main clock shows how many pending reminders are saved. The icon and
-number disappear when the list is empty.
+LEDBOY r-Card is a display-free ESP32-S3 reminder card based on [GemaLight Reminders](https://github.com/LED-BOY/gemalight-reminders). It uses Bluetooth Low Energy to set the time and sync up to 16 reminders. Once synced, the card alerts on its own with a red NeoPixel and a pulsing buzzer. Reminder labels and history are available in the browser.
 
-<img src="assets/esp32-c3-supermini-oled-board.jpg" alt="ESP32-C3 SuperMini with built-in 0.42-inch OLED, front view" width="240">
+## Hardware
 
-*Board-only reference image adapted from the supplied product photo.*
-
-**[Open the GemaLight Reminders web app](https://led-boy.github.io/gemalight-reminders/)**
-
-## Install the firmware
-
-1. Select **Code → Download ZIP** on GitHub and extract it.
-2. In Arduino IDE 2, install **esp32 by Espressif Systems** (build verified with
-   3.3.12) and the **U8g2** library (build verified with 2.36.19).
-3. Open [GemaLight_ESP_clock6_4_compact.ino](firmware/GemaLight_ESP_clock6_4_compact/GemaLight_ESP_clock6_4_compact.ino).
-   Keep the sketch and its accompanying files together. For USB-only use
-   without the GPIO 3 battery divider, set `BATTERY_MONITOR_ENABLED` to
-   `false` in [pins.h](firmware/GemaLight_ESP_clock6_4_compact/pins.h)
-   before compiling. This avoids the startup low-battery check on an
-   unconnected ADC input.
-4. Select **ESP32C3 Dev Module**, choose the clock's USB port, and set **Tools →
-   Partition Scheme → RainMaker 4MB**. This layout includes two OTA app slots.
-5. Use USB if switching to the RainMaker partition layout. Once that layout
-   is installed, the clock's Wi-Fi setup portal can be used for subsequent
-   OTA updates. Set the date and time manually or synchronize them over Wi-Fi.
-
-## Clock date language
-
-The main clock shows the date as `TUE 8 DEC` in English by default.
-In the Wi-Fi setup portal, open **Misc Options → Clock date language**,
-choose **English** or **Español** (`MAR 8 DIC`), and press **Save**.
-This setting applies to the main clock's date line.
-
-## Sync reminders
-
-1. Open the web app in **Chrome on Android** or **Chrome or Edge on a
-   compatible computer**. Sync requires a nearby Bluetooth-capable computer or
-   phone. Safari and Firefox can display the editor and require a compatible
-   browser for clock sync. See [Web Bluetooth compatibility](https://developer.mozilla.org/en-US/docs/Web/API/Navigator/bluetooth#browser_compatibility).
-2. Add reminders using the date and time shown on the GemaLight clock.
-3. On the clock, use **BOOT** to wake the screen, then press again to open the
-   menu. Press to advance to **REMINDER SYNC** and wait about three seconds
-   to select it. The OLED displays a six-digit code.
-4. In the web app, tap **Sync via Bluetooth** and choose **GemaLight**. Enter
-   the OLED code if your phone asks to pair. With firmware 6.4.1, the clock
-   and phone reuse that pairing on later syncs. If pairing fails after a
-   reset, forget GemaLight in the phone's Bluetooth settings and pair again.
-5. Wait for **Sync OK** on the clock and the saved count in the app. Bluetooth
-   shuts off within a few seconds after syncing. Tap **BOOT** to cancel or
-   wait for the two-minute timeout.
-
-Each successful sync replaces the clock's pending reminders and skips entries
-at or before its current time. Drafts stay in the browser and reminders are
-transferred directly to the clock over Bluetooth.
-
-## Completed notifications and history
-
-When a reminder's scheduled time is reached, the web app removes it from the
-upcoming list and from future Bluetooth syncs. The latest past notification
-stays highlighted as **Last notification**. Use **History** to see the last
-10 past notifications, newest first. History and the latest notification are
-saved in this browser and are never sent back to the clock.
-
-The app checks while open and when reopened or brought back into focus.
-It uses this device's date and time, so keep them aligned with the clock.
-This tracks the scheduled time, rather than confirmation that an alert was
-dismissed on the clock. Existing saved drafts are migrated automatically.
-
-## Clear reminders
-
-- **On the clock:** Open **REMINDER SYNC** and hold **BOOT** for five seconds.
-  The display shows **All reminders cleared**.
-- **In the app:** Open **REMINDER SYNC** on the clock, choose **Clear all reminders**
-  in the app, and confirm. The app clears its upcoming list after the clock
-  confirms. Notification history and the highlighted last notification remain.
-
-The clock stores reminders in flash and can wake from sleep to ring and show
-the message when they are due. Press **BOOT** to dismiss; otherwise, the alert
-stops after 30 seconds. Reminders due together are shown one at a time. After
-full power loss, restore the clock's date and time so it can evaluate the
-saved schedule. Factory restore and the OTA settings reset erase reminders.
-Factory restore also clears remembered Bluetooth pairings.
-
-## Wiring
-
-| Function | Connection |
+| Function | ESP32-S3 connection |
 | --- | --- |
-| OLED SDA / SCL | GPIO 5 / GPIO 6 |
-| OLED I²C address | 0x3C |
-| BOOT | GPIO 9, active-low |
-| LED | GPIO 8, active-low |
-| External passive buzzer | GPIO 7 |
-| Optional battery sensing | GPIO 3, with `BAT+ → 100 kΩ → GPIO 3 → 100 kΩ → GND` |
+| BOOT button | GPIO 0, active-low |
+| NeoPixel | GPIO 48 |
+| Passive 4 kHz buzzer | GPIO 8 |
+| Battery sensing | GPIO 3 through the multiboard 100 kΩ / 100 kΩ VBUS_IN divider |
 
-The table lists the firmware's pin assignments. Check the pinout of your
-board revision before wiring the buzzer or battery divider.
+The battery reading uses the GemaLight 6.2 ESP32-S3 multiboard circuit and calibration. It doubles the ADC voltage, adds the calibrated 600 mV correction, and estimates the level between 3.30 V and 4.00 V. A corrected reading at or above 4.40 V indicates USB power. Change the settings in [pins.h](firmware/LEDBOY_R_Card/pins.h) for other hardware. Set `BATTERY_MONITOR_ENABLED` to `false` if the divider is absent.
 
-## Repository layout
+## Install
 
-- [Firmware](firmware/GemaLight_ESP_clock6_4_compact) is the complete Arduino sketch.
-- [Web app](docs) is the static GitHub Pages site. It needs no server or cloud account to store reminders.
+1. In Arduino IDE, install **esp32 by Espressif Systems** version **3.3.12**.
+2. Open [LEDBOY_R_Card.ino](firmware/LEDBOY_R_Card/LEDBOY_R_Card.ino) with the other files from its sketch folder.
+3. Select **ESP32S3 Dev Module**, select your card's port, and upload. BLE, the NeoPixel driver, and flash storage are included with the ESP32 core.
 
-The firmware was compiled for ESP32-C3. The web editor and a simulated
-16-reminder transfer were checked. Pairing and alarms on physical hardware
-remain to be verified.
+## Sync and use
 
-The reminder lifecycle tests use Node's built-in test runner: run `npm test`
-with Node.js 20 or later. They cover expiration, the 10-item history limit,
-draft migration, persistence, local wall-time comparison, and ensuring that
-past notifications are excluded from Bluetooth packets.
+1. Open the [r-Card web app](https://led-boy.github.io/ledboy-r-card/) in Chrome on Android or Chrome or Edge on a Bluetooth-capable computer. To run it on your computer from a checkout, start `python -m http.server 8000 --directory docs` and visit [localhost:8000](http://localhost:8000).
+2. Press **BOOT** on the running card. For about two seconds, the NeoPixel shows green for 70–100%, amber for 21–69%, red for 0–20%, or purple for USB power or an unavailable battery reading. The light then turns blue while Bluetooth sync is open.
+3. Choose **Sync time and reminders** to set the card's clock to your device's local time and replace its pending reminders. Choose **Sync time only** to set the clock while keeping the card's schedule. In the Bluetooth picker, select **LEDBOY r-Card** and enter **000000** if prompted.
+4. The blue light turns off after a successful sync or a two-minute timeout. Use **Clear all reminders** to clear pending reminders from the card and this browser while keeping browser history.
+
+A due reminder turns the NeoPixel red and pulses the buzzer for up to 30 seconds. Press **BOOT** to dismiss it and open Bluetooth sync. Reminders that are due together sound one at a time. The idle card uses light sleep and wakes for BOOT or the next due reminder.
+
+Reminders are kept in flash. After a reset or power loss, use **Sync time only** to restore the clock. Any saved reminders that came due while the clock was unset can then alert. Sync again after a time zone or daylight saving change. The card uses Bluetooth for sync. The browser app can be hosted as a static site and uses local browser storage for drafts and history.
+
+## Checks
+
+Run `npm test` with Node.js 20 or later to check reminder history and Bluetooth packet encoding.

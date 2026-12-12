@@ -4,20 +4,20 @@
 #include <BLEDevice.h>
 #include <BLESecurity.h>
 #include <Preferences.h>
-#include <esp_random.h>
-#include <host/ble_store.h>
+#include <esp_timer.h>
 
 namespace Reminders {
 namespace {
-constexpr char SERVICE[] = "58eaee40-09b4-46c8-b23a-cd8af52c0210";
-constexpr char TRANSFER[] = "58eaee40-09b4-46c8-b23a-cd8af52c0211";
+constexpr char SERVICE[] = "58eaee40-09b4-46c8-b23a-cd8af52c0220";
+constexpr char TRANSFER[] = "58eaee40-09b4-46c8-b23a-cd8af52c0221";
 constexpr char STORAGE_NAMESPACE[] = "reminders";
 constexpr char STORAGE_KEY[] = "queue_v1";
-constexpr uint8_t PROTOCOL_VERSION = 1;
+constexpr uint8_t PROTOCOL_VERSION = 2;
 constexpr uint32_t MIN_DATE = 1577836800UL; // 2020-01-01
 constexpr uint32_t MAX_DATE = 4102444799UL; // 2099-12-31
 constexpr uint32_t SYNC_TIMEOUT_MS = 120000;
 constexpr uint32_t RECEIPT_TIMEOUT_MS = 4000;
+constexpr int64_t US_PER_SECOND = 1000000;
 
 // Each record is a little-endian wall-clock timestamp and 32 padded ASCII bytes.
 struct Reminder {
@@ -27,17 +27,21 @@ struct Reminder {
 static_assert(sizeof(Reminder) == 36);
 
 enum Status : uint8_t {
-  IDLE, RECEIVING, READY, SAVED, INVALID, STORAGE_ERROR, CLOCK_ERROR
+  IDLE, RECEIVING, READY, SAVED, INVALID, STORAGE_ERROR
 };
 
 Reminder schedule[CAPACITY] = {};
 uint8_t scheduleCount = 0;
+int64_t clockOffsetUs = 0;
+bool clockSet = false;
 
 // GATT callbacks run on the NimBLE task. Only the Arduino loop touches NVS.
 portMUX_TYPE syncLock = portMUX_INITIALIZER_UNLOCKED;
 Reminder incoming[CAPACITY];
 uint16_t expectedBytes = 0;
 uint16_t receivedBytes = 0;
+int64_t incomingClockOffsetUs = 0;
+bool timeOnly = false;
 Status status = IDLE;
 uint8_t reportedSaved = 0;
 uint8_t reportedSkipped = 0;
@@ -64,11 +68,21 @@ bool persist(const Reminder (&list)[CAPACITY]) {
   return written;
 }
 
+bool receiveClock(const uint8_t* data) {
+  const uint32_t stamp = uint32_t(data[0]) | (uint32_t(data[1]) << 8) |
+    (uint32_t(data[2]) << 16) | (uint32_t(data[3]) << 24);
+  if (stamp < MIN_DATE || stamp > MAX_DATE) return false;
+  incomingClockOffsetUs = stamp * US_PER_SECOND - esp_timer_get_time();
+  return true;
+}
+
 bool receive(const uint8_t* data, size_t size) {
   if (!size || size > 20) return false;
   switch (data[0]) {
-    case 1: // Begin: command, protocol version, record count.
-      if (size != 3 || data[1] != PROTOCOL_VERSION || data[2] > CAPACITY) return false;
+    case 1: // Begin: command, version, count, and little-endian wall-clock seconds.
+      if (size != 7 || data[1] != PROTOCOL_VERSION || data[2] > CAPACITY ||
+          !receiveClock(data + 3)) return false;
+      timeOnly = false;
       expectedBytes = data[2] * sizeof(Reminder);
       receivedBytes = 0;
       status = RECEIVING;
@@ -84,6 +98,12 @@ bool receive(const uint8_t* data, size_t size) {
     }
     case 3: // Commit only after receiving the full snapshot.
       if (size != 1 || status != RECEIVING || receivedBytes != expectedBytes) return false;
+      status = READY;
+      return true;
+    case 4: // Time-only sync leaves the reminder queue untouched.
+      if (size != 5 || !receiveClock(data + 1)) return false;
+      timeOnly = true;
+      expectedBytes = 0;
       status = READY;
       return true;
     default:
@@ -129,7 +149,6 @@ ConnectionCallbacks connectionCallbacks;
 PairingCallbacks pairingCallbacks;
 
 Status saveIncoming(uint32_t now, uint8_t count, uint8_t& saved, uint8_t& skipped) {
-  if (now < MIN_DATE && count != 0) return CLOCK_ERROR;
   Reminder replacement[CAPACITY] = {};
   for (uint8_t i = 0; i < count; ++i) {
     if (!validRecord(incoming[i])) return INVALID;
@@ -143,6 +162,13 @@ Status saveIncoming(uint32_t now, uint8_t count, uint8_t& saved, uint8_t& skippe
   memcpy(schedule, replacement, sizeof(schedule));
   scheduleCount = saved;
   return SAVED;
+}
+
+void stopSync() {
+  BLEDevice::getServer()->advertiseOnDisconnect(false);
+  BLEDevice::getAdvertising()->stop();
+  BLEDevice::deinit(false);
+  active = false;
 }
 }
 
@@ -159,50 +185,42 @@ void load() {
   }
 }
 
-uint8_t count() { return scheduleCount; }
-
-bool clear() {
-  const Reminder empty[CAPACITY] = {};
-  if (!persist(empty)) return false;
-  memset(schedule, 0, sizeof(schedule));
-  scheduleCount = 0;
-  return true;
-}
-
-uint32_t limitSleep(uint32_t seconds, uint32_t now) {
-  if (now < MIN_DATE) return seconds;
+uint64_t timeUntilNextUs() {
+  uint64_t sleepUs = UINT64_MAX;
+  if (!clockSet || scheduleCount == 0) return sleepUs;
+  const int64_t now = esp_timer_get_time() + clockOffsetUs;
   for (uint8_t i = 0; i < scheduleCount; ++i) {
-    const uint32_t until = schedule[i].when > now ? schedule[i].when - now : 0;
-    if (until < seconds) seconds = until;
+    const int64_t until = schedule[i].when * US_PER_SECOND - now;
+    if (until <= 0) return 0;
+    if (uint64_t(until) < sleepUs) sleepUs = uint64_t(until);
   }
-  return seconds;
+  // Bound the RTC wake interval so distant reminders fit the hardware timer.
+  return min(sleepUs, uint64_t(86400) * US_PER_SECOND);
 }
 
-bool takeDue(uint32_t now, char (&message)[MESSAGE_LENGTH + 1]) {
-  if (now < MIN_DATE) return false;
+bool takeDue() {
+  if (!clockSet) return false;
+  const uint32_t now = (esp_timer_get_time() + clockOffsetUs) / US_PER_SECOND;
   int next = -1;
   for (uint8_t i = 0; i < scheduleCount; ++i) {
     if (schedule[i].when <= now && (next < 0 || schedule[i].when < schedule[next].when)) next = i;
   }
   if (next < 0) return false;
-  memcpy(message, schedule[next].message, MESSAGE_LENGTH);
-  message[MESSAGE_LENGTH] = '\0';
   for (uint8_t i = next + 1; i < scheduleCount; ++i) schedule[i - 1] = schedule[i];
   schedule[--scheduleCount] = {};
   if (!persist(schedule)) Serial.println("Could not persist reminder removal");
   return true;
 }
 
-bool startSync(uint32_t& pin) {
-  if (!BLEDevice::init("GemaLight")) return false;
-  pin = 100000 + esp_random() % 900000;
+bool startSync() {
+  if (!BLEDevice::init("LEDBOY r-Card")) return false;
   BLEDevice::setSecurityCallbacks(&pairingCallbacks);
   // Keep encrypted, authenticated pairing and retain the resulting bond in NVS.
   BLESecurity::setAuthenticationMode(true, true, true);
   BLESecurity::setCapability(BLE_HS_IO_DISPLAY_ONLY);
   BLESecurity::setInitEncryptionKey();
   BLESecurity::setRespEncryptionKey();
-  BLESecurity::setPassKey(true, pin);
+  BLESecurity::setPassKey(true, 0); // Displays as 000000 on the pairing prompt.
 
   status = IDLE;
   reportedSaved = reportedSkipped = 0;
@@ -231,46 +249,34 @@ bool startSync(uint32_t& pin) {
 
 bool syncing() { return active; }
 
-SyncUpdate updateSync(uint32_t clockTime) {
+void updateSync() {
   portENTER_CRITICAL(&syncLock);
   const bool ready = status == READY;
   const uint8_t count = expectedBytes / sizeof(Reminder);
+  const bool setTimeOnly = timeOnly;
+  const int64_t offsetUs = incomingClockOffsetUs;
   portEXIT_CRITICAL(&syncLock);
 
   if (ready) {
     uint8_t saved = 0;
     uint8_t skipped = 0;
-    const Status result = saveIncoming(clockTime, count, saved, skipped);
+    const uint32_t clockTime = (esp_timer_get_time() + offsetUs) / US_PER_SECOND;
+    const Status result = setTimeOnly ? SAVED : saveIncoming(clockTime, count, saved, skipped);
+    if (result == SAVED) {
+      clockOffsetUs = offsetUs;
+      clockSet = true;
+      savedAt = millis();
+    }
     portENTER_CRITICAL(&syncLock);
     reportedSaved = saved;
     reportedSkipped = skipped;
     status = result;
     portEXIT_CRITICAL(&syncLock);
-    if (result == SAVED) {
-      savedAt = millis();
-      return SyncUpdate::Saved;
-    }
   }
 
   const uint32_t now = millis();
   const bool finished = savedAt != 0 ? now - savedAt >= RECEIPT_TIMEOUT_MS
                                     : now - startedAt >= SYNC_TIMEOUT_MS;
-  return finished ? SyncUpdate::Finished : SyncUpdate::Waiting;
-}
-
-void stopSync() {
-  if (!active) return;
-  BLEDevice::getServer()->advertiseOnDisconnect(false);
-  BLEDevice::getAdvertising()->stop();
-  BLEDevice::deinit(false);
-  active = false;
-}
-
-bool forgetPairedPhones() {
-  // Factory reset initializes the store without opening a sync session.
-  if (!BLEDevice::init("GemaLight")) return false;
-  const bool cleared = ble_store_clear() == 0;
-  BLEDevice::deinit(false);
-  return cleared;
+  if (finished) stopSync();
 }
 }

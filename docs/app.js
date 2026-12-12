@@ -1,5 +1,5 @@
-import { CAPACITY, SERVICE, TRANSFER, upload, validateReminder, wallTime } from './protocol.js';
-import { STORAGE_KEY, LEGACY_KEY, archiveDue, currentWallTime, decodeState } from './reminder-state.js';
+import { CAPACITY, SERVICE, TRANSFER, currentWallTime, upload, validateReminder, wallTime } from './protocol.js';
+import { STORAGE_KEY, GEMALIGHT_KEY, LEGACY_KEY, archiveDue, decodeState } from './reminder-state.js';
 
 const editor = document.querySelector('#editor');
 const title = document.querySelector('#editor-title');
@@ -10,6 +10,7 @@ const save = document.querySelector('#save');
 const cancel = document.querySelector('#cancel');
 const editorStatus = document.querySelector('#editor-status');
 const sync = document.querySelector('#sync');
+const syncTime = document.querySelector('#sync-time');
 const clearAll = document.querySelector('#clear-all');
 const clearDialog = document.querySelector('#clear-dialog');
 const confirmClear = document.querySelector('#confirm-clear');
@@ -41,7 +42,7 @@ function announce(element, message, error = false) {
 
 function load() {
   try {
-    const stored = localStorage.getItem(STORAGE_KEY);
+    const stored = localStorage.getItem(STORAGE_KEY) ?? localStorage.getItem(GEMALIGHT_KEY);
     if (stored !== null) return decodeState(stored);
     return decodeState(localStorage.getItem(LEGACY_KEY) ?? '[]', true);
   } catch {
@@ -152,6 +153,7 @@ function render() {
   }
   const unavailable = syncing || !bluetoothAvailable;
   sync.disabled = unavailable || Boolean(editing) || reminders.length === 0;
+  syncTime.disabled = unavailable;
   clearAll.disabled = unavailable;
 }
 
@@ -184,43 +186,42 @@ editor.addEventListener('submit', event => {
 
 cancel.addEventListener('click', resetEditor);
 
-async function sendReminders(clearing = false) {
+async function syncCard(mode) {
   if (syncing) return;
   refreshPast();
   // History and the highlighted last notification are never transferred.
-  const entries = clearing ? [] : [...reminders];
-  if (!clearing && entries.length === 0) {
+  const entries = mode === 'time' ? null : mode === 'clear' ? [] : [...reminders];
+  if (mode === 'reminders' && entries.length === 0) {
     announce(syncStatus, 'No upcoming reminders to sync.');
     return;
   }
   syncing = true;
   render();
-  announce(syncStatus, 'Choose GemaLight in the Bluetooth device list.');
+  announce(syncStatus, 'Choose LEDBOY r-Card in the Bluetooth device list.');
   let device;
   try {
     device = await navigator.bluetooth.requestDevice({ filters: [{ services: [SERVICE] }] });
-    announce(syncStatus, 'Connecting. If prompted, enter the code on the clock.');
+    announce(syncStatus, 'Connecting. If prompted, enter the pairing PIN 000000.');
     const server = await device.gatt.connect();
     const service = await server.getPrimaryService(SERVICE);
     const characteristic = await service.getCharacteristic(TRANSFER);
-    // Pairing can take long enough for another reminder to become due.
-    // Recheck immediately before starting the transfer, not just on click.
-    const upcoming = entries.filter(entry => wallTime(entry.date, entry.time) > currentWallTime());
-    const { saved, skipped } = await upload(characteristic, upcoming);
-    if (clearing) {
+    const { saved, skipped } = await upload(characteristic, entries);
+    if (mode === 'time') {
+      announce(syncStatus, 'Time synced.');
+    } else if (mode === 'clear') {
       announce(editorStatus, '');
       store([]);
       resetEditor();
-      announce(syncStatus, 'Upcoming reminders cleared. History kept.');
+      announce(syncStatus, 'Time synced. Upcoming reminders cleared.');
     } else {
-      const summary = saved === 1 ? '1 reminder synced.' : `${saved} reminders synced.`;
+      const summary = saved === 1 ? 'Time and 1 reminder synced.' : `Time and ${saved} reminders synced.`;
       announce(syncStatus, skipped ? `${summary} Skipped ${skipped} past entries.` : summary);
     }
   } catch (error) {
     const message = error.name === 'NotFoundError'
-      ? 'No clock selected. Open Reminder Sync on the clock and try again.'
+      ? 'No card selected. Press BOOT on the r-Card and try again.'
       : error.name === 'NetworkError' || error.name === 'NotAllowedError'
-        ? 'Bluetooth connection interrupted. Check the pairing prompt and reopen Reminder Sync before retrying.'
+        ? 'Bluetooth connection interrupted. Check the pairing prompt, then press BOOT to try again.'
         : error.message;
     announce(syncStatus, message, true);
   } finally {
@@ -231,11 +232,12 @@ async function sendReminders(clearing = false) {
   }
 }
 
-sync.addEventListener('click', () => sendReminders());
+sync.addEventListener('click', () => syncCard('reminders'));
+syncTime.addEventListener('click', () => syncCard('time'));
 clearAll.addEventListener('click', () => clearDialog.showModal());
 confirmClear.addEventListener('click', () => {
   clearDialog.close();
-  return sendReminders(true);
+  return syncCard('clear');
 });
 
 historyButton.addEventListener('click', () => {

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { archiveDue, currentWallTime, decodeState } from '../docs/reminder-state.js';
-import { syncPackets, wallTime } from '../docs/protocol.js';
+import { archiveDue, decodeState } from '../docs/reminder-state.js';
+import { currentWallTime, syncPackets, upload, wallTime } from '../docs/protocol.js';
 
 const entry = (id, date = '2020-01-01', time = '12:00') => ({ id, date, time, message: `Message ${id}` });
 const now = wallTime('2026-12-11', '12:00');
@@ -47,11 +47,42 @@ test('clearing upcoming reminders preserves the latest notification and history'
 
 test('only upcoming reminders enter Bluetooth packets', () => {
   const state = archiveDue({ reminders: [entry('old'), entry('future', '2099-01-01')], history: [] }, now);
-  const packets = [...syncPackets(state.reminders)];
-  assert.deepEqual([...packets[0]], [1, 1, 1]);
+  const packets = [...syncPackets(state.reminders, now)];
+  assert.deepEqual([...packets[0].slice(0, 3)], [1, 2, 1]);
+  assert.equal(new DataView(packets[0].buffer).getUint32(3, true), now);
   const payload = new TextDecoder().decode(Uint8Array.from(packets.slice(1, -1).flatMap(packet => [...packet.slice(3)])));
   assert.ok(payload.includes('Message future'));
   assert.ok(!payload.includes('Message old'));
+});
+
+test('time-only sync differs from clearing the card', () => {
+  const [time] = [...syncPackets(null, now)];
+  assert.equal(time[0], 4);
+  assert.equal(time.length, 5);
+  assert.equal(new DataView(time.buffer).getUint32(1, true), now);
+  const [clear, commit] = [...syncPackets([], now)];
+  assert.deepEqual([...clear.slice(0, 3)], [1, 2, 0]);
+  assert.deepEqual([...commit], [3]);
+  assert.throws(() => [...syncPackets(null, 0)], /2020 and 2099/);
+});
+
+test('a full 16-reminder upload follows the protected read and stays within BLE packet limits', async () => {
+  const reminders = Array.from({ length: 16 }, (_, i) => entry(`${i}`, '2099-01-01'));
+  const packets = [];
+  let reads = 0;
+  const characteristic = {
+    async readValue() {
+      return new DataView(Uint8Array.of(2, reads++ === 0 ? 0 : 3, packets.length ? 16 : 0, 0).buffer);
+    },
+    async writeValueWithResponse(packet) {
+      assert.equal(reads, 1);
+      assert.ok(packet.length <= 20);
+      packets.push(packet);
+    }
+  };
+  assert.deepEqual(await upload(characteristic, reminders), { status: 3, saved: 16, skipped: 0 });
+  assert.deepEqual([...packets[0].slice(0, 3)], [1, 2, 16]);
+  assert.equal(packets.slice(1, -1).reduce((sum, packet) => sum + packet.length - 3, 0), 16 * 36);
 });
 
 test('wall-time comparison uses local fields rather than UTC conversion', () => {

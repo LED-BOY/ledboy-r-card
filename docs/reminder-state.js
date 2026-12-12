@@ -1,15 +1,9 @@
-import { CAPACITY, validateReminder, wallTime } from './protocol.js';
+import { CAPACITY, currentWallTime, validateReminder, wallTime } from './protocol.js';
 
-export const STORAGE_KEY = 'gemalight-reminders-v2';
+export const STORAGE_KEY = 'ledboy-r-card-reminders-v2';
+export const GEMALIGHT_KEY = 'gemalight-reminders-v2';
 export const LEGACY_KEY = 'gemalight-reminders-v1';
 export const HISTORY_LIMIT = 10;
-
-// Schedules encode the clock's wall time, not a UTC instant. Compare them
-// with this device's local wall time using the same encoding.
-export function currentWallTime(now = new Date()) {
-  return Date.UTC(now.getFullYear(), now.getMonth(), now.getDate(),
-    now.getHours(), now.getMinutes(), now.getSeconds()) / 1000;
-}
 
 export function archiveDue(state, now = currentWallTime()) {
   const due = state.reminders.filter(entry => wallTime(entry.date, entry.time) <= now);
