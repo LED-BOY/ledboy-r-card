@@ -26,15 +26,15 @@ Firmware **1.2.1** sets the CPU to **80 MHz** when the sketch starts, regardless
 1. Open the [r-Card web app](https://led-boy.github.io/ledboy-r-card/) in Chrome on Android or Chrome or Edge on a Bluetooth-capable computer. To run it on your computer from a checkout, start `python -m http.server 8000 --directory docs` and visit [localhost:8000](http://localhost:8000).
 2. Press **BOOT** on the running card. For about two seconds, the NeoPixel shows green for 70–100%, amber for 21–69%, red for 0–20%, or purple for USB power or an unavailable battery reading. The light then turns blue while Bluetooth sync is open.
 3. Choose **Sync time and reminders** to set the card's clock to your device's local time and replace its pending reminders. Choose **Sync time only** to set the clock while keeping the card's schedule. In the Bluetooth picker, select **LEDBOY r-Card** and enter **000000** if prompted.
-4. The blue light turns off after a successful sync or a two-minute timeout. Use **Clear all reminders** to clear pending reminders from the card and this browser while keeping browser history.
+4. With firmware **1.2.2**, press **BOOT** again at any time to close Bluetooth and return to sleep. Otherwise the blue light turns off after a successful sync or a two-minute timeout. Use **Clear all reminders** to clear pending reminders from the card and this browser while keeping browser history.
 
-A due reminder blinks the NeoPixel red in sync with the buzzer for 30 seconds by default. Press **BOOT** to dismiss it and open Bluetooth sync. Reminders that are due together sound one at a time. The idle card uses light sleep and wakes for BOOT or the next due reminder.
+A due reminder blinks the NeoPixel red in sync with the buzzer for 30 seconds by default. Press **BOOT** to silence it, close Bluetooth and return to sleep. A separate press starts sync. Reminders that are due together sound one at a time. The idle card uses light sleep and wakes for BOOT or the next due reminder.
 
 Reminders are kept in flash. After a reset or power loss, use **Sync time only** to restore the clock. Any saved reminders that came due while the clock was unset can then alert. Sync again after a time zone or daylight saving change. The card uses Bluetooth for sync. The browser app can be hosted as a static site and uses local browser storage for drafts and history.
 
 ## About the card
 
-With firmware **1.1.0** or later, press **BOOT**, then choose **About → Read from R-Card** in the web app. It shows the firmware version, the card's date and time, and the battery percentage measured when you pressed BOOT. When the card detects USB power it displays **USB power**.
+With firmware **1.1.0** or later, press **BOOT**, then choose **About → Read from R-Card** in the web app. It shows the firmware version, the card's date and time, and the estimated battery percentage. Firmware **1.2.2** measures voltage on each read, including after sync. The VBUS_IN divider measures USB voltage while plugged in. Unplug USB and read again on battery power to see a percentage. If the light is already blue, skip the BOOT press.
 
 ## Options
 

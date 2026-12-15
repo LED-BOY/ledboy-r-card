@@ -1,4 +1,5 @@
 #include "Reminders.h"
+#include "pins.h"
 
 #include <Arduino.h>
 #include <BLEDevice.h>
@@ -17,7 +18,7 @@ constexpr char STORAGE_KEY[] = "queue_v1";
 constexpr char DURATION_KEY[] = "alert_seconds";
 constexpr uint8_t PROTOCOL_VERSION = 2;
 constexpr uint8_t ABOUT_FORMAT_VERSION = 1;
-constexpr uint8_t FIRMWARE_VERSION[] = {1, 2, 1};
+constexpr uint8_t FIRMWARE_VERSION[] = {1, 2, 2};
 constexpr uint8_t SETTINGS_FORMAT_VERSION = 1;
 constexpr uint8_t DEFAULT_NOTIFICATION_SECONDS = 30;
 constexpr int16_t UTC_OFFSET_UNKNOWN = INT16_MAX;
@@ -46,7 +47,6 @@ int64_t clockOffsetUs = 0;
 bool clockSet = false;
 uint32_t lastSyncWallTime = 0;
 int16_t utcOffsetMinutes = UTC_OFFSET_UNKNOWN;
-uint8_t batteryLevel = BATTERY_UNAVAILABLE;
 uint8_t alertSeconds = DEFAULT_NOTIFICATION_SECONDS;
 
 // GATT callbacks run on a Bluetooth task. Only the Arduino loop touches NVS.
@@ -185,8 +185,9 @@ class AboutCallbacks : public BLECharacteristicCallbacks {
     uint8_t response[15] = {
       ABOUT_FORMAT_VERSION, FIRMWARE_VERSION[0], FIRMWARE_VERSION[1], FIRMWARE_VERSION[2]
     };
+    // Sample before taking the lock, even if USB was unplugged after BOOT.
+    response[4] = readBatteryLevel();
     portENTER_CRITICAL(&syncLock);
-    response[4] = batteryLevel;
     const uint32_t wallTime = clockSet ? (esp_timer_get_time() + clockOffsetUs) / US_PER_SECOND : 0;
     writeTimestamp(response + 5, wallTime);
     writeTimestamp(response + 9, lastSyncWallTime);
@@ -243,12 +244,14 @@ Status saveIncoming(uint32_t now, uint8_t count, uint8_t& saved, uint8_t& skippe
   return SAVED;
 }
 
+}
+
 void stopSync() {
+  if (!active) return;
   BLEDevice::getServer()->advertiseOnDisconnect(false);
   BLEDevice::getAdvertising()->stop();
   BLEDevice::deinit(false);
   active = false;
-}
 }
 
 void load() {
@@ -338,10 +341,19 @@ bool startSync() {
 
 bool syncing() { return active; }
 
-void setBatteryLevel(uint8_t level) {
-  portENTER_CRITICAL(&syncLock);
-  batteryLevel = level;
-  portEXIT_CRITICAL(&syncLock);
+uint8_t readBatteryLevel() {
+  if (!BATTERY_MONITOR_ENABLED) return Reminders::BATTERY_UNAVAILABLE;
+  constexpr uint32_t samples = 16;
+  uint32_t sum = 0;
+  for (uint32_t sample = 0; sample < samples; ++sample) {
+    sum += analogReadMilliVolts(BATTERY_PIN);
+    delay(1);
+  }
+  const uint32_t batteryMv = 2 * (sum / samples) + BATTERY_VOLTAGE_CORRECTION_MV;
+  if (batteryMv >= USB_THRESHOLD_MV) return Reminders::BATTERY_USB_POWER;
+  if (batteryMv < 2200) return Reminders::BATTERY_UNAVAILABLE;
+  return 100 * (constrain(batteryMv, BATTERY_EMPTY_MV, BATTERY_FULL_MV)
+    - BATTERY_EMPTY_MV) / (BATTERY_FULL_MV - BATTERY_EMPTY_MV);
 }
 
 void updateSync() {

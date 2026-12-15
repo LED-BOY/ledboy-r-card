@@ -22,8 +22,8 @@ const spanish = {
     'Los recordatorios vencidos pasan al historial según la fecha y la hora de este dispositivo. Solo se sincronizan los próximos.',
   'Sync to your R-Card': 'Sincronizar con tu R-Card',
   'About': 'Acerca de',
-  'Press BOOT on your card and choose it in the Bluetooth picker. If asked to pair, enter 000000.':
-    'Pulsa BOOT en la tarjeta y selecciónala en la lista de Bluetooth. Si se solicita un PIN, introduce 000000.',
+  'If Bluetooth is off, press BOOT. Choose your card in the Bluetooth picker. If asked to pair, enter 000000.':
+    'Si el Bluetooth está apagado, pulsa BOOT. Selecciona la tarjeta en la lista de Bluetooth. Si se solicita un PIN, introduce 000000.',
   'Syncing reminders replaces the card’s schedule and sets its clock to this device’s local time.':
     'Al sincronizar los recordatorios se reemplaza la lista de la tarjeta y se ajusta su reloj a la hora local de este dispositivo.',
   'Sync time and reminders': 'Sincronizar hora y recordatorios',
@@ -40,13 +40,13 @@ const spanish = {
   '30 seconds': '30 segundos',
   '1 minute': '1 minuto',
   '2 minutes': '2 minutos',
-  'Press BOOT to read the current duration or save a new one to your card.':
-    'Pulsa BOOT para consultar la duración actual o guardar una nueva en la tarjeta.',
+  'If Bluetooth is off, press BOOT before reading or saving the duration.':
+    'Si el Bluetooth está apagado, pulsa BOOT antes de leer o guardar la duración.',
   'Read duration': 'Consultar duración',
   'Save to R-Card': 'Guardar en la R-Card',
   'About R-Card': 'Acerca de R-Card',
-  'Press BOOT on the card, then choose Read from R-Card.':
-    'Pulsa BOOT en la tarjeta y luego elige Leer de la R-Card.',
+  'If Bluetooth is off, press BOOT. Then choose Read from R-Card.':
+    'Si el Bluetooth está apagado, pulsa BOOT. Luego elige Leer de la R-Card.',
   'Firmware version': 'Versión del firmware',
   'Card date and time': 'Fecha y hora de la tarjeta',
   'Battery': 'Batería',
@@ -58,8 +58,12 @@ const spanish = {
   'Edit': 'Editar',
   'Delete': 'Eliminar',
   'Sync the card’s clock': 'Sincroniza el reloj de la tarjeta',
-  'USB power': 'Alimentación por USB',
-  'Unavailable': 'No disponible',
+  'USB power. Unplug USB and read again for a percentage.':
+    'Alimentación por USB. Desconecta el USB y vuelve a leer para ver el porcentaje.',
+  'No battery reading. Check the GPIO 3 divider.':
+    'Sin lectura de batería. Revisa el divisor de tensión del GPIO 3.',
+  'Battery and card details could not be refreshed. Choose Read from R-Card to retry.':
+    'No se pudo actualizar la batería ni los datos de la tarjeta. Pulsa Leer de la R-Card para reintentar.',
   'Saved reminders and history could not be loaded in this browser.':
     'No se pudieron cargar los recordatorios guardados ni el historial en este navegador.',
   'Drafts are stored in this tab until it closes.': 'Los borradores se guardan en esta pestaña hasta que la cierres.',

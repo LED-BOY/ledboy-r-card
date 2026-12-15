@@ -3,7 +3,7 @@ import {
   decodeNotificationDuration, saveNotificationDuration, upload, validateReminder, wallTime
 } from './protocol.js?v=5';
 import { STORAGE_KEY, GEMALIGHT_KEY, LEGACY_KEY, archiveDue, decodeState } from './reminder-state.js';
-import { normalizeLanguage, translate } from './i18n.js?v=1';
+import { normalizeLanguage, translate } from './i18n.js?v=2';
 
 const editor = document.querySelector('#editor');
 const title = document.querySelector('#editor-title');
@@ -258,9 +258,18 @@ function renderAbout() {
   cardFirmware.textContent = cardInfo.version;
   cardWallTime.textContent = cardInfo.wallTime === null ? t('Sync the card’s clock')
     : formatDeviceTime.format(cardInfo.wallTime * 1000);
-  cardBattery.textContent = cardInfo.usbPower ? t('USB power')
-    : cardInfo.batteryPercent === null ? t('Unavailable') : `${cardInfo.batteryPercent}%`;
+  cardBattery.textContent = cardInfo.usbPower ? t('USB power. Unplug USB and read again for a percentage.')
+    : cardInfo.batteryPercent === null ? t('No battery reading. Check the GPIO 3 divider.') : `${cardInfo.batteryPercent}%`;
   cardDetails.hidden = false;
+}
+
+async function refreshAbout(about) {
+  // Losing the connection after a confirmed write must not undo its receipt.
+  try {
+    if (about) await readAbout(about);
+  } catch {
+    announce(aboutStatus, 'Battery and card details could not be refreshed. Choose Read from R-Card to retry.', true);
+  }
 }
 
 async function syncCard(mode) {
@@ -287,6 +296,10 @@ async function syncCard(mode) {
     announce(status, 'Connecting. If prompted, enter the pairing PIN 000000.');
     const server = await device.gatt.connect();
     const service = await server.getPrimaryService(SERVICE);
+    cardInfo = null;
+    cardDetails.hidden = true;
+    if (!readingAbout) announce(aboutStatus, '');
+    const about = await optionalCharacteristic(service, ABOUT);
     if (durationAction) {
       const settings = await optionalCharacteristic(service, SETTINGS);
       if (!settings) throw new Error('Update to firmware 1.2.0 or newer to set the notification duration.');
@@ -298,9 +311,9 @@ async function syncCard(mode) {
         await saveNotificationDuration(characteristic, duration);
         announce(status, 'Notification duration saved to the card.');
       }
+      await refreshAbout(about);
       return;
     }
-    const about = await optionalCharacteristic(service, ABOUT);
     if (readingAbout) {
       if (!about) throw new Error('Update the r-Card firmware to version 1.1.0 or newer to read device details.');
       await readAbout(about);
@@ -321,10 +334,7 @@ async function syncCard(mode) {
       if (skipped) summary.push(skipped === 1 ? 'Skipped 1 past reminder.' : 'Skipped {skipped} past reminders.');
       announce(syncStatus, summary, false, { count: saved, skipped });
     }
-    if (about) {
-      // An optional About snapshot must not change the result of a confirmed sync.
-      await readAbout(about).catch(() => {});
-    }
+    await refreshAbout(about);
   } catch (error) {
     const message = error.name === 'NotFoundError'
       ? 'No card selected. Press BOOT on the r-Card and try again.'
@@ -343,7 +353,7 @@ async function syncCard(mode) {
 sync.addEventListener('click', () => syncCard('reminders'));
 syncTime.addEventListener('click', () => syncCard('time'));
 aboutButton.addEventListener('click', () => {
-  announce(aboutStatus, bluetoothAvailable ? '' : BLUETOOTH_REQUIRED, !bluetoothAvailable);
+  if (!bluetoothAvailable) announce(aboutStatus, BLUETOOTH_REQUIRED, true);
   aboutDialog.showModal();
 });
 readCard.addEventListener('click', () => syncCard('about'));

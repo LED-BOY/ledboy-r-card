@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#10231f">
   <title>R-Card</title>
   <link rel="stylesheet" href="style.css?v=4">
-  <script type="module" src="app.js?v=5"></script>
+  <script type="module" src="app.js?v=6"></script>
 </head>
 <body>
   <header>
@@ -57,7 +57,7 @@
           <h3 data-i18n>Sync to your R-Card</h3>
           <button id="about-button" class="secondary" type="button" aria-haspopup="dialog" data-i18n>About</button>
         </div>
-        <p data-i18n>Press BOOT on your card and choose it in the Bluetooth picker. If asked to pair, enter 000000.</p>
+        <p data-i18n>If Bluetooth is off, press BOOT. Choose your card in the Bluetooth picker. If asked to pair, enter 000000.</p>
         <p class="hint" data-i18n>Syncing reminders replaces the card’s schedule and sets its clock to this device’s local time.</p>
         <div class="actions">
           <button id="sync" type="button" data-i18n>Sync time and reminders</button>
@@ -88,7 +88,7 @@
         <option value="60" data-i18n>1 minute</option>
         <option value="120" data-i18n>2 minutes</option>
       </select>
-      <p class="hint" data-i18n>Press BOOT to read the current duration or save a new one to your card.</p>
+      <p class="hint" data-i18n>If Bluetooth is off, press BOOT before reading or saving the duration.</p>
       <div class="actions">
         <button id="read-duration" class="secondary" type="button" data-i18n>Read duration</button>
         <button id="save-duration" type="button" disabled data-i18n>Save to R-Card</button>
@@ -101,7 +101,7 @@
       <h2 id="about-title" data-i18n>About R-Card</h2>
       <form method="dialog"><button class="secondary" autofocus data-i18n>Close</button></form>
     </div>
-    <p class="hint" data-i18n>Press BOOT on the card, then choose Read from R-Card.</p>
+    <p class="hint" data-i18n>If Bluetooth is off, press BOOT. Then choose Read from R-Card.</p>
     <dl class="card-details" id="card-details" hidden>
       <dt data-i18n>Firmware version</dt><dd id="card-firmware"></dd>
       <dt data-i18n>Card date and time</dt><dd id="card-wall-time"></dd>

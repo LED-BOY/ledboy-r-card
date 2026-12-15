@@ -14,6 +14,7 @@ uint8_t notificationSeconds();
 uint64_t timeUntilNextUs();
 bool startSync();
 bool syncing();
-void setBatteryLevel(uint8_t level);
+void stopSync();
+uint8_t readBatteryLevel();
 void updateSync();
 }

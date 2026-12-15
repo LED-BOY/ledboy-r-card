@@ -44,21 +44,6 @@ void setBuzzer(bool on) {
   else noTone(BUZZER_PIN);
 }
 
-uint8_t readBatteryLevel() {
-  if (!BATTERY_MONITOR_ENABLED) return Reminders::BATTERY_UNAVAILABLE;
-  constexpr uint32_t samples = 16;
-  uint32_t sum = 0;
-  for (uint32_t sample = 0; sample < samples; ++sample) {
-    sum += analogReadMilliVolts(BATTERY_PIN);
-    delay(1);
-  }
-  const uint32_t batteryMv = 2 * (sum / samples) + BATTERY_VOLTAGE_CORRECTION_MV;
-  if (batteryMv >= USB_THRESHOLD_MV) return Reminders::BATTERY_USB_POWER;
-  if (batteryMv < 2200) return Reminders::BATTERY_UNAVAILABLE;
-  return 100 * (constrain(batteryMv, BATTERY_EMPTY_MV, BATTERY_FULL_MV)
-    - BATTERY_EMPTY_MV) / (BATTERY_FULL_MV - BATTERY_EMPTY_MV);
-}
-
 Color colorForBatteryLevel(uint8_t percent) {
   if (percent > 100) return Color::Purple;
   if (percent >= 70) return Color::Green;
@@ -86,23 +71,29 @@ void setup() {
   pinMode(BUZZER_PIN, OUTPUT);
   digitalWrite(BUZZER_PIN, LOW);
   rgbLedWrite(NEOPIXEL_PIN, 0, 0, 0);
-  if (BATTERY_MONITOR_ENABLED) analogSetPinAttenuation(BATTERY_PIN, ADC_11db);
+  if (BATTERY_MONITOR_ENABLED) {
+    pinMode(BATTERY_PIN, INPUT);
+    analogSetPinAttenuation(BATTERY_PIN, ADC_11db);
+  }
   Reminders::load();
 }
 
 void loop() {
   const uint32_t now = millis();
   const bool pressed = bootPressed(now);
-  if (pressed) {
+  if (pressed && (alerting || showingBattery || Reminders::syncing())) {
     alerting = false;
     setBuzzer(false);
-    const uint8_t batteryLevel = readBatteryLevel();
+    showingBattery = false;
+    setPixel(Color::Off);
+    Reminders::stopSync();
+  } else if (pressed) {
+    const uint8_t batteryLevel = Reminders::readBatteryLevel();
     batteryColor = colorForBatteryLevel(batteryLevel);
-    Reminders::setBatteryLevel(batteryLevel);
     batteryShownAt = millis();
     showingBattery = true;
     setPixel(batteryColor);
-    if (!Reminders::syncing() && !Reminders::startSync()) {
+    if (!Reminders::startSync()) {
       Serial.println("Could not start Bluetooth sync");
     }
   }
