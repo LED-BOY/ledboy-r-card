@@ -13,6 +13,13 @@ LEDBOY r-Card is a display-free ESP32-S3 reminder card based on [GemaLight Remin
 
 The battery reading uses the GemaLight 6.2 ESP32-S3 multiboard circuit and calibration. It doubles the ADC voltage, adds the calibrated 600 mV correction, and estimates the level between 3.30 V and 4.00 V. A corrected reading at or above 4.40 V indicates USB power. Change the settings in [pins.h](firmware/LEDBOY_R_Card/pins.h) for other hardware. Set `BATTERY_MONITOR_ENABLED` to `false` if the divider is absent.
 
+## 3D-printable enclosure
+
+Download both STL files for the R-Card enclosure.
+
+- [Base](stl/LEDBOY%20R-CARD%20-%20Base.stl)
+- [Lid](stl/LEDBOY-R-CARD-Lid.stl)
+
 ## Install
 
 1. In Arduino IDE, install **esp32 by Espressif Systems** version **3.3.12**.
