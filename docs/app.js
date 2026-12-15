@@ -1,9 +1,9 @@
 import {
   ABOUT, CAPACITY, SERVICE, SETTINGS, TRANSFER, currentWallTime, decodeCardInfo,
-  decodeNotificationDuration, saveNotificationDuration, upload, validateReminder, wallTime
-} from './protocol.js?v=5';
+  decodeNotificationSettings, saveNotificationDuration, upload, validateReminder, wallTime
+} from './protocol.js?v=6';
 import { STORAGE_KEY, GEMALIGHT_KEY, LEGACY_KEY, archiveDue, decodeState } from './reminder-state.js';
-import { normalizeLanguage, translate } from './i18n.js?v=2';
+import { normalizeLanguage, translate } from './i18n.js?v=3';
 
 const editor = document.querySelector('#editor');
 const title = document.querySelector('#editor-title');
@@ -41,6 +41,7 @@ const optionsButton = document.querySelector('#options-button');
 const optionsDialog = document.querySelector('#options-dialog');
 const optionsStatus = document.querySelector('#options-status');
 const appLanguage = document.querySelector('#app-language');
+const notificationMode = document.querySelector('#notification-mode');
 const notificationDuration = document.querySelector('#notification-duration');
 const readDuration = document.querySelector('#read-duration');
 const saveDuration = document.querySelector('#save-duration');
@@ -206,7 +207,8 @@ function render() {
   clearAll.disabled = unavailable;
   readCard.disabled = unavailable;
   readDuration.disabled = unavailable;
-  saveDuration.disabled = unavailable || !notificationDuration.value;
+  saveDuration.disabled = unavailable || (!notificationDuration.value && !notificationMode.value);
+  notificationMode.disabled = syncing;
   notificationDuration.disabled = syncing;
 }
 
@@ -276,10 +278,10 @@ async function syncCard(mode) {
   if (syncing) return;
   refreshPast();
   const readingAbout = mode === 'about';
-  const changingDuration = mode === 'save-duration';
-  const readingDuration = mode === 'read-duration';
-  const durationAction = changingDuration || readingDuration;
-  const status = readingAbout ? aboutStatus : durationAction ? optionsStatus : syncStatus;
+  const savingSettings = mode === 'save-duration';
+  const readingSettings = mode === 'read-duration';
+  const settingsAction = savingSettings || readingSettings;
+  const status = readingAbout ? aboutStatus : settingsAction ? optionsStatus : syncStatus;
   const duration = Number(notificationDuration.value);
   // History and the highlighted last notification are never transferred.
   const entries = mode === 'reminders' ? [...reminders] : mode === 'clear' ? [] : null;
@@ -300,16 +302,25 @@ async function syncCard(mode) {
     cardDetails.hidden = true;
     if (!readingAbout) announce(aboutStatus, '');
     const about = await optionalCharacteristic(service, ABOUT);
-    if (durationAction) {
+    if (settingsAction) {
       const settings = await optionalCharacteristic(service, SETTINGS);
       if (!settings) throw new Error('Update to firmware 1.2.0 or newer to set the notification duration.');
-      if (readingDuration) {
-        notificationDuration.value = String(decodeNotificationDuration(await settings.readValue()));
-        announce(status, 'Current duration loaded from the card.');
+      const current = decodeNotificationSettings(await settings.readValue());
+      if (readingSettings) {
+        notificationDuration.value = String(current.seconds);
+        notificationMode.value = current.mode;
+        announce(status, current.mode ? 'Notification settings loaded.' :
+          'Duration loaded. Update to firmware 1.3.0 to choose a notification mode.');
       } else {
+        const selectedMode = notificationMode.value;
+        if (selectedMode && !current.mode) {
+          throw new Error('Update to firmware 1.3.0 to choose a notification mode.');
+        }
         const characteristic = await service.getCharacteristic(TRANSFER);
-        await saveNotificationDuration(characteristic, duration);
-        announce(status, 'Notification duration saved to the card.');
+        await saveNotificationDuration(characteristic, duration || current.seconds, selectedMode);
+        notificationDuration.value = String(duration || current.seconds);
+        notificationMode.value = selectedMode || current.mode;
+        announce(status, 'Notification settings saved to the card.');
       }
       await refreshAbout(about);
       return;
@@ -369,10 +380,12 @@ appLanguage.addEventListener('change', () => {
     // The language remains active in this tab if storage is unavailable.
   }
 });
-notificationDuration.addEventListener('change', () => {
-  announce(optionsStatus, '');
-  render();
-});
+for (const select of [notificationDuration, notificationMode]) {
+  select.addEventListener('change', () => {
+    announce(optionsStatus, '');
+    render();
+  });
+}
 readDuration.addEventListener('click', () => syncCard('read-duration'));
 saveDuration.addEventListener('click', () => syncCard('save-duration'));
 clearAll.addEventListener('click', () => clearDialog.showModal());

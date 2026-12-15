@@ -31,7 +31,7 @@ Firmware **1.2.1** sets the CPU to **80 MHz** when the sketch starts, regardless
 ## Sync and use
 
 1. Open the [r-Card web app](https://led-boy.github.io/ledboy-r-card/) in Chrome on Android or Chrome or Edge on a Bluetooth-capable computer. To run it on your computer from a checkout, start `python -m http.server 8000 --directory docs` and visit [localhost:8000](http://localhost:8000).
-2. Press **BOOT** on the running card. For about two seconds, the NeoPixel shows green for 70–100%, amber for 21–69%, red for 0–20%, or purple for USB power or an unavailable battery reading. The light then turns blue while Bluetooth sync is open.
+2. Press **BOOT** on the running card. For about two seconds, the NeoPixel shows green for 70–100%, amber for 21–69%, solid red for 5–20%, flashing red below 5%, or purple for USB power or an unavailable battery reading. The low-battery warning only appears during this button check. The light then turns blue while Bluetooth sync is open.
 3. Choose **Sync time and reminders** to set the card's clock to your device's local time and replace its pending reminders. Choose **Sync time only** to set the clock while keeping the card's schedule. In the Bluetooth picker, select **LEDBOY r-Card** and enter **000000** if prompted.
 4. With firmware **1.2.2**, press **BOOT** again at any time to close Bluetooth and return to sleep. Otherwise the blue light turns off after a successful sync or a two-minute timeout. Use **Clear all reminders** to clear pending reminders from the card and this browser while keeping browser history.
 
@@ -46,7 +46,10 @@ With firmware **1.1.0** or later, press **BOOT**, then choose **About → Read f
 ## Options
 
 - **App language** switches between English and Español and is saved in this browser.
-- **Notification duration** sets how long the card blinks and sounds. With firmware **1.2.0** or later, press **BOOT**, select **30 seconds**, **1 minute**, or **2 minutes**, then choose **Save to R-Card**. The setting survives resets. Use **Read duration** to check the current setting.
+- **Default notification mode** applies to every reminder. Firmware **1.3.0** adds **LED only** for silent reminders. **LED and buzzer** is the factory default.
+- **Notification duration** sets the alert length to **30 seconds**, **1 minute**, or **2 minutes** on firmware **1.2.0** or later.
+
+If Bluetooth is off, press **BOOT**. Use **Read settings** to check the card, or change either option and choose **Save to R-Card**. Both settings survive resets.
 
 ## Checks
 

@@ -109,11 +109,18 @@ export function decodeCardInfo(value) {
 }
 
 export function decodeNotificationDuration(value) {
-  if (value.byteLength !== 2 || value.getUint8(0) !== 1 ||
-      !NOTIFICATION_DURATIONS.includes(value.getUint8(1))) {
+  const legacy = value.byteLength === 2 && value.getUint8(0) === 1;
+  const current = value.byteLength === 3 && value.getUint8(0) === 2 && value.getUint8(2) <= 1;
+  if ((!legacy && !current) || !NOTIFICATION_DURATIONS.includes(value.getUint8(1))) {
     throw new Error('The card returned an invalid notification duration.');
   }
   return value.getUint8(1);
+}
+
+export function decodeNotificationSettings(value) {
+  const seconds = decodeNotificationDuration(value);
+  const mode = value.byteLength === 2 ? '' : value.getUint8(2) ? 'both' : 'led';
+  return { seconds, mode };
 }
 
 function readReceipt(value) {
@@ -157,8 +164,10 @@ export function upload(characteristic, reminders, includeUtcOffset = false) {
   }, reminders?.length ?? 0, 'The r-Card could not save the reminders. Try again.');
 }
 
-export function saveNotificationDuration(characteristic, seconds) {
+export function saveNotificationDuration(characteristic, seconds, mode = '') {
   if (!NOTIFICATION_DURATIONS.includes(seconds)) throw new Error('Choose a notification duration.');
-  return sendPackets(characteristic, () => [Uint8Array.of(5, seconds)], 0,
-    'The card could not save the notification duration. Try again.');
+  if (!['', 'both', 'led'].includes(mode)) throw new Error('Choose a notification mode.');
+  const packet = mode ? Uint8Array.of(5, seconds, Number(mode === 'both')) : Uint8Array.of(5, seconds);
+  return sendPackets(characteristic, () => [packet], 0,
+    'The card could not save notification settings. Try again.');
 }

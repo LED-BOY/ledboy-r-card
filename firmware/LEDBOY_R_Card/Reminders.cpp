@@ -18,8 +18,10 @@ constexpr char STORAGE_KEY[] = "queue_v1";
 constexpr char DURATION_KEY[] = "alert_seconds";
 constexpr uint8_t PROTOCOL_VERSION = 2;
 constexpr uint8_t ABOUT_FORMAT_VERSION = 1;
-constexpr uint8_t FIRMWARE_VERSION[] = {1, 2, 2};
-constexpr uint8_t SETTINGS_FORMAT_VERSION = 1;
+constexpr uint8_t FIRMWARE_VERSION[] = {1, 3, 0};
+constexpr uint8_t SETTINGS_FORMAT_VERSION = 2;
+// Durations fit in seven bits. Old NVS values have the silent bit clear.
+constexpr uint8_t SILENT_BIT = 0x80;
 constexpr uint8_t DEFAULT_NOTIFICATION_SECONDS = 30;
 constexpr int16_t UTC_OFFSET_UNKNOWN = INT16_MAX;
 constexpr int16_t MAX_UTC_OFFSET_MINUTES = 14 * 60;
@@ -39,7 +41,7 @@ static_assert(sizeof(Reminder) == 36);
 enum Status : uint8_t {
   IDLE, RECEIVING, READY, SAVED, INVALID, STORAGE_ERROR
 };
-enum class Request : uint8_t { Reminders, TimeOnly, NotificationDuration };
+enum class Request : uint8_t { Reminders, TimeOnly, NotificationSettings };
 
 Reminder schedule[CAPACITY] = {};
 uint8_t scheduleCount = 0;
@@ -47,7 +49,7 @@ int64_t clockOffsetUs = 0;
 bool clockSet = false;
 uint32_t lastSyncWallTime = 0;
 int16_t utcOffsetMinutes = UTC_OFFSET_UNKNOWN;
-uint8_t alertSeconds = DEFAULT_NOTIFICATION_SECONDS;
+uint8_t alertSettings = DEFAULT_NOTIFICATION_SECONDS;
 
 // GATT callbacks run on a Bluetooth task. Only the Arduino loop touches NVS.
 portMUX_TYPE syncLock = portMUX_INITIALIZER_UNLOCKED;
@@ -57,7 +59,7 @@ uint16_t receivedBytes = 0;
 int64_t incomingClockOffsetUs = 0;
 int16_t incomingUtcOffsetMinutes = UTC_OFFSET_UNKNOWN;
 Request request = Request::Reminders;
-uint8_t incomingAlertSeconds = 0;
+uint8_t incomingSettings = 0;
 Status status = IDLE;
 uint8_t reportedSaved = 0;
 uint8_t reportedSkipped = 0;
@@ -88,11 +90,11 @@ bool validAlertSeconds(uint8_t seconds) {
   return seconds == 30 || seconds == 60 || seconds == 120;
 }
 
-Status saveAlertSeconds(uint8_t seconds) {
-  if (seconds == alertSeconds) return SAVED;
+Status saveSettings(uint8_t settings) {
+  if (settings == alertSettings) return SAVED;
   Preferences prefs;
   if (!prefs.begin(STORAGE_NAMESPACE, false)) return STORAGE_ERROR;
-  const bool written = prefs.putUChar(DURATION_KEY, seconds) == sizeof(seconds);
+  const bool written = prefs.putUChar(DURATION_KEY, settings) == sizeof(settings);
   prefs.end();
   return written ? SAVED : STORAGE_ERROR;
 }
@@ -143,10 +145,12 @@ bool receive(const uint8_t* data, size_t size) {
       expectedBytes = 0;
       status = READY;
       return true;
-    case 5: // Notification duration in seconds.
-      if (size != 2 || !validAlertSeconds(data[1])) return false;
-      request = Request::NotificationDuration;
-      incomingAlertSeconds = data[1];
+    case 5: // Duration and optional buzzer flag. Older clients send only duration.
+      if ((size != 2 && size != 3) || !validAlertSeconds(data[1])) return false;
+      if (size == 3 && data[2] > 1) return false;
+      request = Request::NotificationSettings;
+      incomingSettings = data[1] | (size == 2 ? (alertSettings & SILENT_BIT)
+                                             : (data[2] ? 0 : SILENT_BIT));
       status = READY;
       return true;
     default:
@@ -201,9 +205,10 @@ class AboutCallbacks : public BLECharacteristicCallbacks {
 
 class SettingsCallbacks : public BLECharacteristicCallbacks {
   void onRead(BLECharacteristic* characteristic) override {
-    uint8_t response[] = {SETTINGS_FORMAT_VERSION, DEFAULT_NOTIFICATION_SECONDS};
+    uint8_t response[] = {SETTINGS_FORMAT_VERSION, DEFAULT_NOTIFICATION_SECONDS, 1};
     portENTER_CRITICAL(&syncLock);
-    response[1] = alertSeconds;
+    response[1] = notificationSeconds();
+    response[2] = buzzerEnabled();
     portEXIT_CRITICAL(&syncLock);
     characteristic->setValue(response, sizeof(response));
   }
@@ -258,8 +263,8 @@ void load() {
   Preferences prefs;
   Reminder stored[CAPACITY] = {};
   if (!prefs.begin(STORAGE_NAMESPACE, true)) return;
-  const uint8_t savedDuration = prefs.getUChar(DURATION_KEY, DEFAULT_NOTIFICATION_SECONDS);
-  if (validAlertSeconds(savedDuration)) alertSeconds = savedDuration;
+  const uint8_t savedSettings = prefs.getUChar(DURATION_KEY, DEFAULT_NOTIFICATION_SECONDS);
+  if (validAlertSeconds(savedSettings & ~SILENT_BIT)) alertSettings = savedSettings;
   const bool loaded = prefs.getBytesLength(STORAGE_KEY) == sizeof(stored) &&
     prefs.getBytes(STORAGE_KEY, stored, sizeof(stored)) == sizeof(stored);
   prefs.end();
@@ -269,7 +274,8 @@ void load() {
   }
 }
 
-uint8_t notificationSeconds() { return alertSeconds; }
+uint8_t notificationSeconds() { return alertSettings & ~SILENT_BIT; }
+bool buzzerEnabled() { return !(alertSettings & SILENT_BIT); }
 
 uint64_t timeUntilNextUs() {
   uint64_t sleepUs = UINT64_MAX;
@@ -361,7 +367,7 @@ void updateSync() {
   const bool ready = status == READY;
   const uint8_t count = expectedBytes / sizeof(Reminder);
   const Request pending = request;
-  const uint8_t duration = incomingAlertSeconds;
+  const uint8_t settings = incomingSettings;
   const int64_t offsetUs = incomingClockOffsetUs;
   const int16_t utcOffset = incomingUtcOffsetMinutes;
   portEXIT_CRITICAL(&syncLock);
@@ -372,11 +378,11 @@ void updateSync() {
     const uint32_t clockTime = (esp_timer_get_time() + offsetUs) / US_PER_SECOND;
     Status result = SAVED;
     if (pending == Request::Reminders) result = saveIncoming(clockTime, count, saved, skipped);
-    if (pending == Request::NotificationDuration) result = saveAlertSeconds(duration);
+    if (pending == Request::NotificationSettings) result = saveSettings(settings);
     if (result == SAVED) savedAt = millis();
     portENTER_CRITICAL(&syncLock);
-    if (result == SAVED && pending == Request::NotificationDuration) {
-      alertSeconds = duration;
+    if (result == SAVED && pending == Request::NotificationSettings) {
+      alertSettings = settings;
     } else if (result == SAVED) {
       clockOffsetUs = offsetUs;
       clockSet = true;

@@ -17,6 +17,7 @@ uint32_t rawButtonChangedAt = 0;
 bool showingBattery = false;
 uint32_t batteryShownAt = 0;
 Color batteryColor = Color::Off;
+bool lowBattery = false;
 bool alerting = false;
 uint32_t alertStartedAt = 0;
 uint32_t alertDurationMs = 0;
@@ -89,6 +90,7 @@ void loop() {
     Reminders::stopSync();
   } else if (pressed) {
     const uint8_t batteryLevel = Reminders::readBatteryLevel();
+    lowBattery = batteryLevel < 5;
     batteryColor = colorForBatteryLevel(batteryLevel);
     batteryShownAt = millis();
     showingBattery = true;
@@ -112,9 +114,12 @@ void loop() {
   }
 
   const bool pulse = alerting && (updated - alertStartedAt) / ALERT_HALF_PERIOD_MS % 2 == 0;
-  setBuzzer(pulse);
+  setBuzzer(pulse && Reminders::buzzerEnabled());
   if (alerting) setPixel(pulse ? Color::Red : Color::Off);
-  else if (showingBattery) setPixel(batteryColor);
+  else if (showingBattery) {
+    const bool offPhase = lowBattery && (updated - batteryShownAt) / 150 % 2 == 1;
+    setPixel(offPhase ? Color::Off : batteryColor);
+  }
   else if (Reminders::syncing()) setPixel(Color::Blue);
   else setPixel(Color::Off);
 

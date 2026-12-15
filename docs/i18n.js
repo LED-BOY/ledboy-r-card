@@ -1,7 +1,7 @@
 const spanish = {
   'Options': 'Opciones',
-  'Schedule reminders that blink red and sound on your card, even when your phone is away.':
-    'Programa recordatorios que encienden la luz roja y hacen sonar tu tarjeta, incluso si tu teléfono no está cerca.',
+  'Schedule reminders that blink red, with or without sound, even when your phone is away.':
+    'Programa recordatorios con luz roja intermitente, con o sin sonido, incluso si tu teléfono no está cerca.',
   'Firmware and setup instructions': 'Firmware e instrucciones de configuración',
   'Date': 'Fecha',
   'Time': 'Hora',
@@ -36,13 +36,17 @@ const spanish = {
   'Close': 'Cerrar',
   'App language': 'Idioma de la aplicación',
   'Notification duration': 'Duración de la notificación',
-  'Choose a duration': 'Elige una duración',
+  'Default notification mode': 'Modo de notificación predeterminado',
+  'Keep current mode': 'Mantener el modo actual',
+  'LED and buzzer (default)': 'LED y zumbador (predeterminado)',
+  'LED only': 'Solo LED',
+  'Keep current duration': 'Mantener la duración actual',
   '30 seconds': '30 segundos',
   '1 minute': '1 minuto',
   '2 minutes': '2 minutos',
-  'If Bluetooth is off, press BOOT before reading or saving the duration.':
-    'Si el Bluetooth está apagado, pulsa BOOT antes de leer o guardar la duración.',
-  'Read duration': 'Consultar duración',
+  'If Bluetooth is off, press BOOT before reading or saving settings.':
+    'Si el Bluetooth está apagado, pulsa BOOT antes de leer o guardar los ajustes.',
+  'Read settings': 'Leer ajustes',
   'Save to R-Card': 'Guardar en la R-Card',
   'About R-Card': 'Acerca de R-Card',
   'If Bluetooth is off, press BOOT. Then choose Read from R-Card.':
@@ -80,8 +84,12 @@ const spanish = {
     'Actualiza el firmware de la tarjeta a la versión 1.1.0 o posterior para ver los datos del dispositivo.',
   'Update to firmware 1.2.0 or newer to set the notification duration.':
     'Actualiza el firmware a la versión 1.2.0 o posterior para configurar la duración.',
-  'Current duration loaded from the card.': 'Se leyó la duración actual de la tarjeta.',
-  'Notification duration saved to the card.': 'Duración de la notificación guardada en la tarjeta.',
+  'Notification settings loaded.': 'Se leyeron los ajustes de notificación.',
+  'Duration loaded. Update to firmware 1.3.0 to choose a notification mode.':
+    'Se leyó la duración. Actualiza el firmware a la versión 1.3.0 para elegir el modo de notificación.',
+  'Update to firmware 1.3.0 to choose a notification mode.':
+    'Actualiza el firmware a la versión 1.3.0 para elegir el modo de notificación.',
+  'Notification settings saved to the card.': 'Ajustes de notificación guardados en la tarjeta.',
   'Time synced.': 'Hora sincronizada.',
   'Time synced. Upcoming reminders cleared.': 'Hora sincronizada. Se borraron los próximos recordatorios.',
   'Time and 1 reminder synced.': 'Se sincronizaron la hora y 1 recordatorio.',
@@ -112,8 +120,9 @@ const spanish = {
     'La R-Card rechazó los datos de sincronización. Revisa la hora y los recordatorios e inténtalo de nuevo.',
   'The r-Card could not save the reminders. Try again.': 'La R-Card no pudo guardar los recordatorios. Inténtalo de nuevo.',
   'Choose a notification duration.': 'Elige la duración de la notificación.',
-  'The card could not save the notification duration. Try again.':
-    'La tarjeta no pudo guardar la duración de la notificación. Inténtalo de nuevo.',
+  'Choose a notification mode.': 'Elige un modo de notificación.',
+  'The card could not save notification settings. Try again.':
+    'La tarjeta no pudo guardar los ajustes de notificación. Inténtalo de nuevo.',
   'The r-Card did not confirm receipt. Press BOOT and try again.':
     'La R-Card no confirmó la recepción. Pulsa BOOT e inténtalo de nuevo.'
 };

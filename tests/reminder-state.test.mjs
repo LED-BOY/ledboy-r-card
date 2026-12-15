@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { archiveDue, decodeState } from '../docs/reminder-state.js';
 import {
-  currentWallTime, decodeCardInfo, decodeNotificationDuration, saveNotificationDuration,
+  currentWallTime, decodeCardInfo, decodeNotificationSettings, decodeNotificationDuration, saveNotificationDuration,
   syncPackets, upload, wallTime
 } from '../docs/protocol.js';
 import { normalizeLanguage, translate } from '../docs/i18n.js';
@@ -177,4 +177,15 @@ test('corrupt saved data is rejected instead of silently replacing it', () => {
   for (const value of ['broken', '{}', 'null', '{"reminders":[],"history":null}']) {
     assert.throws(() => decodeState(value));
   }
+});
+
+test('notification settings validate firmware format and buzzer flag', () => {
+  const read = (...bytes) => decodeNotificationSettings(new DataView(Uint8Array.of(...bytes).buffer));
+  assert.deepEqual(read(2, 60, 1), { seconds: 60, mode: 'both' });
+  assert.deepEqual(read(2, 30, 0), { seconds: 30, mode: 'led' });
+  for (const packet of [[2, 60], [2, 60, 2], [1, 60, 0], [2, 90, 1]]) {
+    assert.throws(() => read(...packet));
+  }
+  assert.throws(() => saveNotificationDuration(null, 60, 'invalid'));
+  assert.equal(translate('es', 'LED only'), 'Solo LED');
 });

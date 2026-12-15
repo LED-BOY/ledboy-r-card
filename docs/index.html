@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#10231f">
   <title>R-Card</title>
   <link rel="stylesheet" href="style.css?v=4">
-  <script type="module" src="app.js?v=6"></script>
+  <script type="module" src="app.js?v=7"></script>
 </head>
 <body>
   <header>
@@ -14,7 +14,7 @@
       <h1>R-Card</h1>
       <button id="options-button" class="secondary" type="button" aria-haspopup="dialog" data-i18n>Options</button>
     </div>
-    <p data-i18n>Schedule reminders that blink red and sound on your card, even when your phone is away.</p>
+    <p data-i18n>Schedule reminders that blink red, with or without sound, even when your phone is away.</p>
     <p><a href="https://github.com/LED-BOY/ledboy-r-card#readme" data-i18n>Firmware and setup instructions</a></p>
   </header>
   <main>
@@ -81,16 +81,24 @@
       </select>
     </div>
     <div class="option">
+      <label for="notification-mode" data-i18n>Default notification mode</label>
+      <select id="notification-mode">
+        <option value="" selected data-i18n>Keep current mode</option>
+        <option value="both" data-i18n>LED and buzzer (default)</option>
+        <option value="led" data-i18n>LED only</option>
+      </select>
+    </div>
+    <div class="option">
       <label for="notification-duration" data-i18n>Notification duration</label>
       <select id="notification-duration">
-        <option value="" selected disabled data-i18n>Choose a duration</option>
+        <option value="" selected data-i18n>Keep current duration</option>
         <option value="30" data-i18n>30 seconds</option>
         <option value="60" data-i18n>1 minute</option>
         <option value="120" data-i18n>2 minutes</option>
       </select>
-      <p class="hint" data-i18n>If Bluetooth is off, press BOOT before reading or saving the duration.</p>
+      <p class="hint" data-i18n>If Bluetooth is off, press BOOT before reading or saving settings.</p>
       <div class="actions">
-        <button id="read-duration" class="secondary" type="button" data-i18n>Read duration</button>
+        <button id="read-duration" class="secondary" type="button" data-i18n>Read settings</button>
         <button id="save-duration" type="button" disabled data-i18n>Save to R-Card</button>
       </div>
     </div>
