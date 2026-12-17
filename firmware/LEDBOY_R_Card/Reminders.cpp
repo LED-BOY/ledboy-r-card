@@ -18,7 +18,7 @@ constexpr char STORAGE_KEY[] = "queue_v1";
 constexpr char DURATION_KEY[] = "alert_seconds";
 constexpr uint8_t PROTOCOL_VERSION = 2;
 constexpr uint8_t ABOUT_FORMAT_VERSION = 1;
-constexpr uint8_t FIRMWARE_VERSION[] = {1, 3, 0};
+constexpr uint8_t FIRMWARE_VERSION[] = {1, 4, 0};
 constexpr uint8_t SETTINGS_FORMAT_VERSION = 2;
 // Durations fit in seven bits. Old NVS values have the silent bit clear.
 constexpr uint8_t SILENT_BIT = 0x80;

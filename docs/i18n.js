@@ -22,8 +22,8 @@ const spanish = {
     'Los recordatorios vencidos pasan al historial según la fecha y la hora de este dispositivo. Solo se sincronizan los próximos.',
   'Sync to your R-Card': 'Sincronizar con tu R-Card',
   'About': 'Acerca de',
-  'If Bluetooth is off, press BOOT. Choose your card in the Bluetooth picker. If asked to pair, enter 000000.':
-    'Si el Bluetooth está apagado, pulsa BOOT. Selecciona la tarjeta en la lista de Bluetooth. Si se solicita un PIN, introduce 000000.',
+  'If Bluetooth is off, press BOOT. Choose your card in the Bluetooth picker. The pairing PIN is 0000. If the prompt requires six digits, enter 000000.':
+    'Si el Bluetooth está apagado, pulsa BOOT. Selecciona la tarjeta en la lista de Bluetooth. El PIN de emparejamiento es 0000. Si se requieren seis dígitos, introduce 000000.',
   'Syncing reminders replaces the card’s schedule and sets its clock to this device’s local time.':
     'Al sincronizar los recordatorios se reemplaza la lista de la tarjeta y se ajusta su reloj a la hora local de este dispositivo.',
   'Sync time and reminders': 'Sincronizar hora y recordatorios',
@@ -56,6 +56,10 @@ const spanish = {
   'Battery': 'Batería',
   'Read from R-Card': 'Leer de la R-Card',
   'Notification history': 'Historial de notificaciones',
+  'Delete all history': 'Borrar todo el historial',
+  'Delete all history?': '¿Borrar todo el historial?',
+  'This deletes every past notification saved in this browser.':
+    'Esto borra todas las notificaciones pasadas guardadas en este navegador.',
   'Your last 10 past notifications, newest first. History is saved in this browser and is never synced.':
     'Tus últimas 10 notificaciones, de la más reciente a la más antigua. El historial se guarda en este navegador y nunca se sincroniza.',
   'No past notifications yet.': 'Todavía no hay notificaciones anteriores.',
@@ -79,7 +83,8 @@ const spanish = {
   'Added to your list.': 'Añadido a tu lista.',
   'No upcoming reminders to sync.': 'No hay próximos recordatorios para sincronizar.',
   'Choose LEDBOY r-Card in the Bluetooth device list.': 'Selecciona LEDBOY r-Card en la lista de dispositivos Bluetooth.',
-  'Connecting. If prompted, enter the pairing PIN 000000.': 'Conectando. Si se solicita un PIN, introduce 000000.',
+  'The pairing PIN is 0000. If the prompt requires six digits, enter 000000.':
+    'El PIN de emparejamiento es 0000. Si se requieren seis dígitos, introduce 000000.',
   'Update the r-Card firmware to version 1.1.0 or newer to read device details.':
     'Actualiza el firmware de la tarjeta a la versión 1.1.0 o posterior para ver los datos del dispositivo.',
   'Update to firmware 1.2.0 or newer to set the notification duration.':
