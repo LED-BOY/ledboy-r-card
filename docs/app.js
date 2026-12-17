@@ -3,7 +3,7 @@ import {
   decodeNotificationSettings, saveNotificationDuration, upload, validateReminder, wallTime
 } from './protocol.js?v=6';
 import { STORAGE_KEY, GEMALIGHT_KEY, LEGACY_KEY, archiveDue, decodeState } from './reminder-state.js';
-import { normalizeLanguage, translate } from './i18n.js?v=3';
+import { normalizeLanguage, translate } from './i18n.js?v=4';
 
 const editor = document.querySelector('#editor');
 const title = document.querySelector('#editor-title');
@@ -29,6 +29,10 @@ const historyButton = document.querySelector('#history-button');
 const historyDialog = document.querySelector('#history-dialog');
 const historyList = document.querySelector('#history-list');
 const historyEmpty = document.querySelector('#history-empty');
+const clearHistory = document.querySelector('#clear-history');
+const clearHistoryDialog = document.querySelector('#clear-history-dialog');
+const confirmClearHistory = document.querySelector('#confirm-clear-history');
+const closeHistory = document.querySelector('#close-history');
 const aboutButton = document.querySelector('#about-button');
 const aboutDialog = document.querySelector('#about-dialog');
 const aboutStatus = document.querySelector('#about-status');
@@ -188,6 +192,9 @@ function render() {
     setTime(latestTime, history[0]);
   }
   historyButton.textContent = t('History ({count})', { count: history.length });
+  clearHistory.title = t('Delete all history');
+  clearHistory.ariaLabel = clearHistory.title;
+  clearHistory.disabled = syncing || history.length === 0;
   historyEmpty.hidden = history.length > 0;
   historyList.replaceChildren();
   for (const entry of history) {
@@ -295,7 +302,7 @@ async function syncCard(mode) {
   let device;
   try {
     device = await navigator.bluetooth.requestDevice({ filters: [{ services: [SERVICE] }] });
-    announce(status, 'Connecting. If prompted, enter the pairing PIN 000000.');
+    announce(status, 'The pairing PIN is 0000. If the prompt requires six digits, enter 000000.');
     const server = await device.gatt.connect();
     const service = await server.getPrimaryService(SERVICE);
     cardInfo = null;
@@ -397,6 +404,13 @@ confirmClear.addEventListener('click', () => {
 historyButton.addEventListener('click', () => {
   refreshPast();
   historyDialog.showModal();
+});
+clearHistory.addEventListener('click', () => clearHistoryDialog.showModal());
+confirmClearHistory.addEventListener('click', () => {
+  clearHistoryDialog.close();
+  refreshPast();
+  store(reminders, []);
+  closeHistory.focus();
 });
 window.setInterval(refreshPast, 1000);
 window.addEventListener('focus', refreshPast);

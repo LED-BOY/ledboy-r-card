@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#10231f">
   <title>R-Card</title>
-  <link rel="stylesheet" href="style.css?v=4">
-  <script type="module" src="app.js?v=7"></script>
+  <link rel="stylesheet" href="style.css?v=5">
+  <script type="module" src="app.js?v=8"></script>
 </head>
 <body>
   <header>
@@ -57,7 +57,7 @@
           <h3 data-i18n>Sync to your R-Card</h3>
           <button id="about-button" class="secondary" type="button" aria-haspopup="dialog" data-i18n>About</button>
         </div>
-        <p data-i18n>If Bluetooth is off, press BOOT. Choose your card in the Bluetooth picker. If asked to pair, enter 000000.</p>
+        <p data-i18n>If Bluetooth is off, press BOOT. Choose your card in the Bluetooth picker. The pairing PIN is 0000. If the prompt requires six digits, enter 000000.</p>
         <p class="hint" data-i18n>Syncing reminders replaces the card’s schedule and sets its clock to this device’s local time.</p>
         <div class="actions">
           <button id="sync" type="button" data-i18n>Sync time and reminders</button>
@@ -129,11 +129,28 @@
   <dialog id="history-dialog" aria-labelledby="history-title" aria-describedby="history-hint">
     <div class="section-heading">
       <h2 id="history-title" data-i18n>Notification history</h2>
-      <form method="dialog"><button class="secondary" autofocus data-i18n>Close</button></form>
+      <div class="actions">
+        <button id="clear-history" class="danger icon-button" type="button" aria-haspopup="dialog"
+          aria-label="Delete all history" title="Delete all history" disabled>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+            stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 6h18M9 6V3h6v3m4 0-1 15H6L5 6m5 4v7m4-7v7"/>
+          </svg>
+        </button>
+        <form method="dialog"><button id="close-history" class="secondary" autofocus data-i18n>Close</button></form>
+      </div>
     </div>
     <p id="history-hint" class="hint" data-i18n>Your last 10 past notifications, newest first. History is saved in this browser and is never synced.</p>
     <p id="history-empty" class="hint" data-i18n>No past notifications yet.</p>
     <ol id="history-list"></ol>
+  </dialog>
+  <dialog id="clear-history-dialog" aria-labelledby="clear-history-title" aria-describedby="clear-history-message">
+    <h2 id="clear-history-title" data-i18n>Delete all history?</h2>
+    <p id="clear-history-message" data-i18n>This deletes every past notification saved in this browser.</p>
+    <form method="dialog" class="actions">
+      <button class="secondary" autofocus data-i18n>Cancel</button>
+      <button id="confirm-clear-history" class="danger" type="button" data-i18n>Delete all history</button>
+    </form>
   </dialog>
 </body>
 </html>
