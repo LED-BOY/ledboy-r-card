@@ -1,23 +1,33 @@
 #include "Reminders.h"
 #include "pins.h"
 #include <driver/gpio.h>
+#include <driver/rmt_tx.h>
 #include <esp_sleep.h>
 #include <esp32-hal-cpu.h>
 
 namespace {
+enum class Color : uint8_t { Off, Red, Amber, Green, Blue, Purple, Unknown };
 constexpr uint32_t IDLE_CPU_MHZ = 10;
 constexpr uint32_t BLE_CPU_MHZ = 80;
 constexpr uint32_t DEBOUNCE_MS = 35;
 constexpr uint32_t BATTERY_DISPLAY_MS = 2200;
 constexpr uint32_t ALERT_HALF_PERIOD_MS = 300;
-constexpr gpio_num_t LED_GPIO = static_cast<gpio_num_t>(LED_PIN);
+
+// WS2812 expects green, red, then blue, with the most significant bit first.
+constexpr uint8_t PIXEL_COLORS[][3] = {
+  {0, 0, 0}, {0, 32, 0}, {13, 32, 0}, {32, 0, 0}, {0, 0, 25}, {0, 16, 24}
+};
+rmt_channel_handle_t pixelChannel = nullptr;
+rmt_encoder_handle_t pixelEncoder = nullptr;
+Color currentColor = Color::Unknown;
 
 bool rawButtonDown = false;
 bool buttonDown = false;
 uint32_t rawButtonChangedAt = 0;
 bool showingBattery = false;
 uint32_t batteryShownAt = 0;
-uint8_t batteryLevel = Reminders::BATTERY_UNAVAILABLE;
+Color batteryColor = Color::Off;
+bool lowBattery = false;
 bool alerting = false;
 bool missedAlert = false;
 uint32_t alertStartedAt = 0;
@@ -28,6 +38,40 @@ bool setIdleClock() {
   return setCpuFrequencyMhz(IDLE_CPU_MHZ) && getCpuFrequencyMhz() == IDLE_CPU_MHZ;
 }
 
+bool initPixel() {
+  rmt_tx_channel_config_t channel = {};
+  channel.gpio_num = static_cast<gpio_num_t>(NEOPIXEL_PIN);
+  // Use the crystal so NeoPixel pulse timing stays stable across CPU clock changes.
+  channel.clk_src = RMT_CLK_SRC_XTAL;
+  channel.resolution_hz = 10000000;
+  channel.mem_block_symbols = 48;
+  channel.trans_queue_depth = 1;
+  if (rmt_new_tx_channel(&channel, &pixelChannel) != ESP_OK) return false;
+
+  rmt_bytes_encoder_config_t encoder = {};
+  encoder.bit0 = {.duration0 = 4, .level0 = 1, .duration1 = 8, .level1 = 0};
+  encoder.bit1 = {.duration0 = 8, .level0 = 1, .duration1 = 4, .level1 = 0};
+  encoder.flags.msb_first = true;
+  if (rmt_new_bytes_encoder(&encoder, &pixelEncoder) == ESP_OK) {
+    if (rmt_enable(pixelChannel) == ESP_OK) return true;
+    rmt_del_encoder(pixelEncoder);
+    pixelEncoder = nullptr;
+  }
+  rmt_del_channel(pixelChannel);
+  pixelChannel = nullptr;
+  return false;
+}
+
+void setPixel(Color color) {
+  if (!pixelChannel || currentColor == color) return;
+  const auto& pixels = PIXEL_COLORS[static_cast<uint8_t>(color)];
+  const rmt_transmit_config_t transfer = {};
+  if (rmt_transmit(pixelChannel, pixelEncoder, pixels, sizeof(pixels), &transfer) != ESP_OK) return;
+  if (rmt_tx_wait_all_done(pixelChannel, -1) != ESP_OK) return;
+  delayMicroseconds(100);
+  currentColor = color;
+}
+
 void setBuzzer(bool on) {
   if (buzzerOn == on) return;
   buzzerOn = on;
@@ -35,11 +79,11 @@ void setBuzzer(bool on) {
   else noTone(BUZZER_PIN);
 }
 
-bool batteryPulse(uint32_t elapsed) {
-  if (batteryLevel < 5) return elapsed % 300 < 150;
-  const uint8_t pulses = batteryLevel > 100 ? 4 : batteryLevel >= 70 ? 3 :
-                         batteryLevel > 20 ? 2 : 1;
-  return elapsed / 400 < pulses && elapsed % 400 < 200;
+Color colorForBatteryLevel(uint8_t percent) {
+  if (percent > 100) return Color::Purple;
+  if (percent >= 70) return Color::Green;
+  if (percent > 20) return Color::Amber;
+  return Color::Red;
 }
 
 bool bootPressed(uint32_t now) {
@@ -61,8 +105,8 @@ void setup() {
   rawButtonDown = buttonDown = digitalRead(BOOT_PIN) == LOW;
   pinMode(BUZZER_PIN, OUTPUT);
   digitalWrite(BUZZER_PIN, LOW);
-  gpio_set_level(LED_GPIO, HIGH);
-  pinMode(LED_PIN, OUTPUT);
+  if (initPixel()) setPixel(Color::Off);
+  else Serial.println("Could not initialize the NeoPixel");
   if (BATTERY_MONITOR_ENABLED) {
     pinMode(BATTERY_PIN, INPUT);
     analogSetPinAttenuation(BATTERY_PIN, ADC_11db);
@@ -80,7 +124,9 @@ void loop() {
     showingBattery = false;
     Reminders::stopSync();
   } else if (pressed) {
-    batteryLevel = Reminders::readBatteryLevel();
+    const uint8_t batteryLevel = Reminders::readBatteryLevel();
+    lowBattery = batteryLevel < 5;
+    batteryColor = colorForBatteryLevel(batteryLevel);
     if (!setCpuFrequencyMhz(BLE_CPU_MHZ) || !Reminders::startSync()) {
       Serial.println("Could not start Bluetooth sync");
     }
@@ -117,11 +163,12 @@ void loop() {
   const uint32_t displayTime = millis();
   const bool pulse = alerting && (displayTime - alertStartedAt) / ALERT_HALF_PERIOD_MS % 2 == 0;
   setBuzzer(pulse && Reminders::buzzerEnabled());
-  bool ledOn = missedAlert;
-  if (alerting) ledOn = pulse;
-  else if (showingBattery) ledOn = batteryPulse(displayTime - batteryShownAt);
-  else if (Reminders::syncing()) ledOn = (displayTime - batteryShownAt - BATTERY_DISPLAY_MS) % 1000 < 100;
-  digitalWrite(LED_PIN, ledOn ? LOW : HIGH);
+  if (alerting) setPixel(pulse ? Color::Red : Color::Off);
+  else if (showingBattery) {
+    const bool offPhase = lowBattery && (displayTime - batteryShownAt) / 150 % 2 == 1;
+    setPixel(offPhase ? Color::Off : batteryColor);
+  } else if (Reminders::syncing()) setPixel(Color::Blue);
+  else setPixel(missedAlert ? Color::Red : Color::Off);
 
   if (alerting || showingBattery || Reminders::syncing() || rawButtonDown || buttonDown) {
     delay(20);
@@ -135,12 +182,9 @@ void loop() {
   if (sleepUs == 0) return;
   if (sleepUs == UINT64_MAX) esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_TIMER);
   else esp_sleep_enable_timer_wakeup(sleepUs);
-  // Keep the active-low indicator at its current level through light sleep.
-  if (!setIdleClock() || gpio_hold_en(LED_GPIO) != ESP_OK) {
+  if (!setIdleClock()) {
     delay(20);
     return;
   }
-  const esp_err_t sleepResult = esp_light_sleep_start();
-  gpio_hold_dis(LED_GPIO);
-  if (sleepResult != ESP_OK) delay(20);
+  if (esp_light_sleep_start() != ESP_OK) delay(20);
 }
