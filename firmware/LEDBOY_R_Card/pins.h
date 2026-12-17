@@ -3,7 +3,7 @@
 #include <Arduino.h>
 
 static_assert(BOOT_PIN == 0, "The r-Card uses the ESP32-S3 BOOT pin");
-constexpr uint8_t LED_PIN = 48; // Active-low red LED.
+constexpr uint8_t NEOPIXEL_PIN = 48;
 constexpr uint8_t BUZZER_PIN = 8;
 constexpr uint16_t BUZZER_FREQ_HZ = 4000;
 
@@ -16,5 +16,5 @@ constexpr uint32_t USB_THRESHOLD_MV = 4400;
 constexpr uint32_t BATTERY_EMPTY_MV = 3300;
 constexpr uint32_t BATTERY_FULL_MV = 4000;
 
-static_assert(BOOT_PIN != BATTERY_PIN && LED_PIN != BATTERY_PIN &&
+static_assert(BOOT_PIN != BATTERY_PIN && NEOPIXEL_PIN != BATTERY_PIN &&
               BUZZER_PIN != BATTERY_PIN, "Battery ADC pin conflict");
